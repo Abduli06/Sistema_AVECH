@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { requireAdmin } from "@/lib/supabase/auth";
 import { AdminShell } from "@/components/admin/admin-shell";
 
@@ -14,6 +15,7 @@ async function ProtectedAdminShell({
 }: {
   children: React.ReactNode;
 }) {
+  await connection();
   const { perfil } = await requireAdmin();
 
   return <AdminShell perfil={perfil}>{children}</AdminShell>;

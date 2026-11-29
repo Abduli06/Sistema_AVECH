@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { connection } from "next/server";
 import {
   AlertTriangle,
   ArrowRight,
@@ -19,6 +20,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 
 async function AdminDashboardContent() {
+  await connection();
   const { perfil } = await requireAdmin();
   const supabase = await createClient();
 

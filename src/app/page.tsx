@@ -1,8 +1,10 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { getCurrentUserProfile } from "@/lib/supabase/auth";
 
 async function HomeRedirect(): Promise<null> {
+  await connection();
   const { user, perfil } = await getCurrentUserProfile();
 
   if (!user || !perfil) {
