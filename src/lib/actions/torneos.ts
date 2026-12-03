@@ -28,6 +28,7 @@ export interface TorneoRow {
   fecha_inicio: string;
   fecha_fin: string | null;
   edicion_abierta: boolean;
+  requiere_sired: boolean;
   activo: boolean;
   created_at: string;
 }
@@ -76,6 +77,7 @@ const torneoBaseSchema = z.object({
     .regex(dateRegex, "La fecha de inicio es obligatoria (AAAA-MM-DD)."),
   fecha_fin: optionalDateSchema,
   edicion_abierta: z.boolean().default(true),
+  requiere_sired: z.boolean().default(true),
 });
 
 const crearTorneoSchema = torneoBaseSchema.refine(
@@ -98,6 +100,11 @@ const actualizarTorneoSchema = torneoBaseSchema
 const toggleEdicionSchema = z.object({
   id: z.string().uuid("Identificador de torneo inválido."),
   edicion_abierta: z.boolean(),
+});
+
+const toggleRequiereSiredSchema = z.object({
+  id: z.string().uuid("Identificador de torneo inválido."),
+  requiere_sired: z.boolean(),
 });
 
 const toggleTorneoActivoSchema = z.object({
@@ -199,7 +206,7 @@ const CATEGORIA_SELECT =
   "id, torneo_id, nombre, rama, anio_nacimiento_min, anio_nacimiento_max, cupo_min_jugadores, cupo_max_jugadores, max_refuerzos, permite_doble_participacion, created_at";
 
 const TORNEO_SELECT =
-  "id, nombre, sede, fecha_inicio, fecha_fin, edicion_abierta, activo, created_at";
+  "id, nombre, sede, fecha_inicio, fecha_fin, edicion_abierta, requiere_sired, activo, created_at";
 
 async function validarAdmin(): Promise<{ ok: true } | { ok: false; error: string }> {
   const { user, perfil } = await getCurrentUserProfile();
@@ -230,7 +237,7 @@ function traducirErrorTorneo(error: {
     return "Los rangos de años, cupos o refuerzos no cumplen con las reglas de validación.";
   }
   if (code === "42703") {
-    return "Falta aplicar la migración 0002_categorias_cupos_refuerzos.sql en Supabase.";
+    return "Falta aplicar las migraciones pendientes (0002 / 0003) en Supabase.";
   }
   if (code === "42501") {
     return "Permiso denegado por las políticas de seguridad (RLS) de Supabase.";
@@ -262,6 +269,7 @@ export async function crearTorneoAction(
       fecha_inicio: parsed.data.fecha_inicio,
       fecha_fin: parsed.data.fecha_fin,
       edicion_abierta: parsed.data.edicion_abierta,
+      requiere_sired: parsed.data.requiere_sired,
       activo: true,
     })
     .select(TORNEO_SELECT)
@@ -300,6 +308,7 @@ export async function actualizarTorneoAction(
       fecha_inicio: parsed.data.fecha_inicio,
       fecha_fin: parsed.data.fecha_fin,
       edicion_abierta: parsed.data.edicion_abierta,
+      requiere_sired: parsed.data.requiere_sired,
     })
     .eq("id", parsed.data.id)
     .select(TORNEO_SELECT)
@@ -332,6 +341,37 @@ export async function toggleTorneoEdicionAbiertaAction(
   const { data, error } = await supabase
     .from("torneos")
     .update({ edicion_abierta: parsed.data.edicion_abierta })
+    .eq("id", parsed.data.id)
+    .select(TORNEO_SELECT)
+    .single<TorneoRow>();
+
+  if (error || !data) {
+    return { ok: false, error: traducirErrorTorneo(error ?? {}) };
+  }
+
+  revalidatePath("/admin/torneos");
+  revalidatePath("/admin");
+  return { ok: true, data };
+}
+
+export async function toggleTorneoRequiereSiredAction(
+  input: z.input<typeof toggleRequiereSiredSchema>
+): Promise<TorneoActionResult<TorneoRow>> {
+  const auth = await validarAdmin();
+  if (!auth.ok) return { ok: false, error: auth.error };
+
+  const parsed = toggleRequiereSiredSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Solicitud inválida.",
+    };
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("torneos")
+    .update({ requiere_sired: parsed.data.requiere_sired })
     .eq("id", parsed.data.id)
     .select(TORNEO_SELECT)
     .single<TorneoRow>();

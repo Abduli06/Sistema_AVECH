@@ -11,6 +11,8 @@ import {
   Plus,
   Power,
   Search,
+  ShieldCheck,
+  ShieldOff,
   Trash2,
   Trophy,
   Users,
@@ -25,6 +27,7 @@ import {
   eliminarCategoriaTorneoAction,
   toggleTorneoActivoAction,
   toggleTorneoEdicionAbiertaAction,
+  toggleTorneoRequiereSiredAction,
   type CategoriaTorneoRow,
   type RamaTorneo,
   type TorneoConCategorias,
@@ -50,6 +53,7 @@ interface TorneoFormState {
   fecha_inicio: string;
   fecha_fin: string;
   edicion_abierta: boolean;
+  requiere_sired: boolean;
 }
 
 interface CategoriaFormState {
@@ -73,6 +77,7 @@ const EMPTY_TORNEO_FORM: TorneoFormState = {
   fecha_inicio: "",
   fecha_fin: "",
   edicion_abierta: true,
+  requiere_sired: true,
 };
 
 const RAMA_LABELS: Record<RamaTorneo, string> = {
@@ -115,6 +120,7 @@ export function TorneosManager({
   const [torneoForm, setTorneoForm] = useState<TorneoFormState>(EMPTY_TORNEO_FORM);
   const [guardandoTorneo, setGuardandoTorneo] = useState(false);
   const [togglingEdicionId, setTogglingEdicionId] = useState<string | null>(null);
+  const [togglingSiredId, setTogglingSiredId] = useState<string | null>(null);
   const [togglingActivoId, setTogglingActivoId] = useState<string | null>(null);
 
   // Modal Categoría
@@ -169,6 +175,7 @@ export function TorneosManager({
       fecha_inicio: torneo.fecha_inicio,
       fecha_fin: torneo.fecha_fin ?? "",
       edicion_abierta: torneo.edicion_abierta,
+      requiere_sired: torneo.requiere_sired,
     });
     setTorneoModalOpen(true);
   };
@@ -183,6 +190,7 @@ export function TorneosManager({
         fecha_inicio: torneoForm.fecha_inicio,
         fecha_fin: torneoForm.fecha_fin || null,
         edicion_abierta: torneoForm.edicion_abierta,
+        requiere_sired: torneoForm.requiere_sired,
       };
 
       const res = torneoForm.id
@@ -256,6 +264,45 @@ export function TorneosManager({
       }
     } finally {
       setTogglingEdicionId(null);
+    }
+  };
+
+  const handleToggleRequiereSired = async (torneo: TorneoConCategorias) => {
+    setTogglingSiredId(torneo.id);
+    try {
+      const nuevoValor = !torneo.requiere_sired;
+      const res = await toggleTorneoRequiereSiredAction({
+        id: torneo.id,
+        requiere_sired: nuevoValor,
+      });
+
+      if (!res.ok || !res.data) {
+        toast.error(
+          res.error ?? "No se pudo actualizar la regla de SIRED del torneo."
+        );
+        return;
+      }
+
+      const actualizado = res.data;
+      setTorneos((prev) =>
+        prev.map((t) =>
+          t.id === actualizado.id
+            ? { ...actualizado, categorias_torneo: t.categorias_torneo }
+            : t
+        )
+      );
+
+      if (nuevoValor) {
+        toast.success(
+          `"${actualizado.nombre}" configurado como torneo FEDERADO (folio SIRED obligatorio).`
+        );
+      } else {
+        toast.info(
+          `"${actualizado.nombre}" configurado como torneo PROMOCIONAL/ABIERTO (permite cédula sin folio SIRED).`
+        );
+      }
+    } finally {
+      setTogglingSiredId(null);
     }
   };
 
@@ -520,6 +567,8 @@ export function TorneosManager({
           {torneosFiltrados.map((torneo) => {
             const abierto = torneo.edicion_abierta;
             const cambiandoEdicion = togglingEdicionId === torneo.id;
+            const requiereSired = torneo.requiere_sired;
+            const cambiandoSired = togglingSiredId === torneo.id;
 
             return (
               <Card
@@ -539,6 +588,11 @@ export function TorneosManager({
                         </CardTitle>
                         <Badge variant={torneo.activo ? "success" : "secondary"}>
                           {torneo.activo ? "Activo" : "Inactivo"}
+                        </Badge>
+                        <Badge variant={requiereSired ? "default" : "warning"}>
+                          {requiereSired
+                            ? "Federado · SIRED obligatorio"
+                            : "Promocional · Sin SIRED"}
                         </Badge>
                       </div>
 
@@ -658,6 +712,86 @@ export function TorneosManager({
                           className={cn(
                             "inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform",
                             abierto ? "translate-x-6" : "translate-x-1"
+                          )}
+                        />
+                      </span>
+                    </button>
+                  </div>
+
+                  {/* Interruptor requiere_sired */}
+                  <div
+                    className={cn(
+                      "flex flex-col gap-4 rounded-xl border-2 p-4 sm:flex-row sm:items-center sm:justify-between",
+                      requiereSired
+                        ? "border-sky-200 bg-sky-50/70"
+                        : "border-amber-200 bg-amber-50/70"
+                    )}
+                  >
+                    <div className="flex items-start gap-3">
+                      <div
+                        className={cn(
+                          "mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg",
+                          requiereSired
+                            ? "bg-sky-700 text-white"
+                            : "bg-amber-600 text-white"
+                        )}
+                      >
+                        {requiereSired ? (
+                          <ShieldCheck className="h-5 w-5" />
+                        ) : (
+                          <ShieldOff className="h-5 w-5" />
+                        )}
+                      </div>
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="text-sm font-bold text-slate-900">
+                            Requiere SIRED
+                          </p>
+                          <Badge variant={requiereSired ? "default" : "warning"}>
+                            {requiereSired
+                              ? "OBLIGATORIO (FEDERADO)"
+                              : "OPCIONAL (PROMOCIONAL)"}
+                          </Badge>
+                        </div>
+                        <p className="text-xs leading-relaxed text-slate-700">
+                          {requiereSired
+                            ? "Torneo federado: el folio SIRED es obligatorio para validar e imprimir la cédula oficial de cada atleta."
+                            : "Torneo promocional/abierto: permite generar e imprimir cédulas incluso con atletas sin folio SIRED capturado."}
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={requiereSired}
+                      aria-label={`Cambiar obligatoriedad de SIRED para ${torneo.nombre}`}
+                      disabled={cambiandoSired}
+                      onClick={() => handleToggleRequiereSired(torneo)}
+                      className={cn(
+                        "inline-flex min-h-11 shrink-0 items-center justify-between gap-3 rounded-lg border px-4 py-2 text-sm font-semibold shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 disabled:opacity-50 sm:justify-center",
+                        requiereSired
+                          ? "border-sky-300 bg-white text-sky-900 hover:bg-sky-100/60"
+                          : "border-amber-300 bg-white text-amber-900 hover:bg-amber-100/60"
+                      )}
+                    >
+                      <span>
+                        {cambiandoSired
+                          ? "Actualizando..."
+                          : requiereSired
+                            ? "Requiere SIRED: Sí"
+                            : "Requiere SIRED: No"}
+                      </span>
+                      <span
+                        className={cn(
+                          "relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors",
+                          requiereSired ? "bg-sky-700" : "bg-amber-500"
+                        )}
+                      >
+                        <span
+                          className={cn(
+                            "inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform",
+                            requiereSired ? "translate-x-6" : "translate-x-1"
                           )}
                         />
                       </span>
@@ -1004,6 +1138,30 @@ export function TorneosManager({
                   <p className="text-xs text-slate-600">
                     Si se desmarca, los entrenadores no podrán modificar cédulas
                     en este torneo.
+                  </p>
+                </div>
+              </label>
+
+              <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
+                <input
+                  type="checkbox"
+                  checked={torneoForm.requiere_sired}
+                  onChange={(e) =>
+                    setTorneoForm((prev) => ({
+                      ...prev,
+                      requiere_sired: e.target.checked,
+                    }))
+                  }
+                  className="mt-1 h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-600"
+                />
+                <div className="text-sm">
+                  <p className="font-semibold text-slate-900">
+                    Requiere SIRED (Torneo federado)
+                  </p>
+                  <p className="text-xs text-slate-600">
+                    Activo por defecto. Desmárcalo solo para torneos
+                    promocionales o abiertos donde se permita generar cédula sin
+                    folio SIRED.
                   </p>
                 </div>
               </label>

@@ -46,6 +46,7 @@ erDiagram
         text nombre
         date fecha_inicio
         boolean edicion_abierta "Interruptor Admin"
+        boolean requiere_sired "TRUE = Federado | FALSE = Promocional"
     }
 
     EQUIPOS {

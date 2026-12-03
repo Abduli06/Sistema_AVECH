@@ -33,13 +33,13 @@ const ADMIN_NAV_ITEMS: NavItem[] = [
   { label: "Importar SIRED", href: "/admin/importar", icon: FileSpreadsheet },
   {
     label: "Pendientes SIRED",
-    href: "/admin/pendientes-sired",
+    href: "/admin/sired-pendientes",
     icon: AlertTriangle,
   },
   { label: "Torneos", href: "/admin/torneos", icon: Trophy },
   { label: "Ligas y Clubes", href: "/admin/catalogos", icon: Building2 },
   { label: "Equipos", href: "/admin/equipos", icon: Shield },
-  { label: "Entrenadores", href: "/admin/entrenadores", icon: Users },
+  { label: "Usuarios", href: "/admin/usuarios", icon: Users },
 ];
 
 interface AdminShellProps {

@@ -27,6 +27,7 @@ async function TorneosContent() {
       fecha_inicio,
       fecha_fin,
       edicion_abierta,
+      requiere_sired,
       activo,
       created_at,
       categorias_torneo (
@@ -51,7 +52,7 @@ async function TorneosContent() {
   if (error) {
     errorCarga =
       error.code === "42703"
-        ? "Falta aplicar la migración supabase/migrations/0002_categorias_cupos_refuerzos.sql en tu proyecto de Supabase para habilitar cupos y refuerzos en categorías."
+        ? "Falta aplicar las migraciones pendientes (0002_categorias_cupos_refuerzos.sql y/o 0003_torneos_requiere_sired.sql) en tu proyecto de Supabase."
         : "No fue posible cargar los torneos desde Supabase. Verifica tu conexión o políticas RLS.";
   }
 

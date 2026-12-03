@@ -34,7 +34,7 @@ async function AdminDashboardContent() {
     supabase
       .from("personas")
       .select("*", { count: "exact", head: true })
-      .is("folio_sired", null),
+      .or("folio_sired.is.null,folio_sired.eq."),
     supabase
       .from("torneos")
       .select("*", { count: "exact", head: true })
@@ -73,7 +73,7 @@ async function AdminDashboardContent() {
       title: "Pendientes de SIRED",
       value: pendientesSired,
       description: "Atletas registrados sin folio SIRED capturado aún.",
-      href: "/admin/pendientes-sired",
+      href: "/admin/sired-pendientes",
       actionLabel: "Revisar bandeja SIRED",
       icon: AlertTriangle,
       iconBg: "bg-amber-100 text-amber-700",

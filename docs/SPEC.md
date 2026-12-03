@@ -28,6 +28,7 @@ El sistema garantiza integridad de datos mediante validación por **CURP**, cont
 * **Bandeja de Pendientes SIRED:** Vista dedicada de atletas registrados sin folio SIRED para captura rápida cuando el tesorero emita la credencial.
 * **Aprobación de Equipos:** Revisar y aprobar/rechazar solicitudes de alta de equipos enviadas por entrenadores.
 * **Control de Cierre de Torneo:** Interruptor global por torneo (`Abierto` / `Cerrado`) para habilitar o congelar modificaciones en las cédulas inscritas.
+* **Control de Obligatoriedad SIRED por Torneo (`requiere_sired`):** Interruptor por torneo (activo por defecto) para distinguir torneos federados (donde el folio SIRED es obligatorio en cédula) de torneos promocionales/abiertos (donde se permite generar cédula sin folio SIRED).
 * Importación masiva inicial desde el padrón histórico (`Sired general abdul 2026.xlsx`).
 
 ### 2.2. Entrenador / Delegado (Usuario operativo)
@@ -63,6 +64,9 @@ El sistema garantiza integridad de datos mediante validación por **CURP**, cont
 4. **Cierre / Congelamiento de Torneo:**
    * Mientras `torneo.edicion_abierta = true`, los entrenadores pueden agregar, quitar o editar integrantes y dorsales en sus equipos aprobados.
    * Cuando el Administrador cambia `torneo.edicion_abierta = false`, todas las cédulas de ese torneo pasan a **solo lectura** para entrenadores (manteniendo habilitada la descarga de PDFs). Solo el Administrador conserva permisos de edición excepcional.
+5. **Obligatoriedad de Folio SIRED por Torneo (`requiere_sired`):**
+   * En torneos federados (`torneo.requiere_sired = true`, valor por defecto), todo atleta debe contar con folio SIRED válido para completar y emitir la cédula oficial.
+   * En torneos promocionales o abiertos (`torneo.requiere_sired = false`), el sistema permite armar y generar la cédula oficial incluso con atletas cuyo `folio_sired` sea `NULL`.
 
 ---
 
