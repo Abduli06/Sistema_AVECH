@@ -9,6 +9,7 @@ import {
   personaSiredSchema,
   type FilaSiredError,
   type PersonaSiredValida,
+  type RolCedula,
 } from "@/lib/sired/parser";
 
 const loteImportacionSchema = z.object({
@@ -37,6 +38,7 @@ interface PersonaUpsertRow {
   apellido_paterno: string;
   apellido_materno: string | null;
   fecha_nacimiento: string;
+  funcion: RolCedula;
   folio_sired: string | null;
   liga_origen_id: string | null;
   liga_origen_texto: string | null;
@@ -183,6 +185,7 @@ export async function importarLotePersonasSiredAction(
       apellido_paterno: reg.apellido_paterno,
       apellido_materno: reg.apellido_materno,
       fecha_nacimiento: reg.fecha_nacimiento,
+      funcion: reg.rol_funcion,
       folio_sired: reg.folio_sired,
       liga_origen_id: ligaId,
       liga_origen_texto: reg.liga_origen_texto,
@@ -248,6 +251,8 @@ export async function importarLotePersonasSiredAction(
 
   if (parsed.data.revalidar) {
     revalidatePath("/admin");
+    revalidatePath("/admin/padron");
+    revalidatePath("/admin/sired-pendientes");
   }
 
   return {

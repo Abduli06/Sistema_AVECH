@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import {
   AlertTriangle,
   Building2,
+  ClipboardList,
   FileSpreadsheet,
   LayoutDashboard,
   LogOut,
@@ -30,6 +31,7 @@ interface NavItem {
 
 const ADMIN_NAV_ITEMS: NavItem[] = [
   { label: "Dashboard", href: "/admin", icon: LayoutDashboard },
+  { label: "Padrón General", href: "/admin/padron", icon: ClipboardList },
   { label: "Importar SIRED", href: "/admin/importar", icon: FileSpreadsheet },
   {
     label: "Pendientes SIRED",
