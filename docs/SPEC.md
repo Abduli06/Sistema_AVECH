@@ -30,6 +30,7 @@ El sistema garantiza integridad de datos mediante validación por **CURP**, cont
 * **Control de Cierre de Torneo:** Interruptor global por torneo (`Abierto` / `Cerrado`) para habilitar o congelar modificaciones en las cédulas inscritas.
 * **Control de Obligatoriedad SIRED por Torneo (`requiere_sired`):** Interruptor por torneo (activo por defecto) para distinguir torneos federados (donde el folio SIRED es obligatorio en cédula) de torneos promocionales/abiertos (donde se permite generar cédula sin folio SIRED).
 * Importación masiva inicial desde el padrón histórico (`Sired general abdul 2026.xlsx`).
+* **Padrón General (`/admin/padron`):** Consulta auditada tipo tabla de todo `public.personas` con cruce de lectura hacia `public.ligas` y `public.equipo_miembros` (`public.equipos`), edición rápida de datos maestros y exportación filtrada a `.xlsx`.
 
 ### 2.2. Entrenador / Delegado (Usuario operativo)
 * Registro autónomo de cuenta (nombre completo, correo, teléfono, contraseña) y acceso inmediato a los equipos que ya tenga asignados o aprobados.
