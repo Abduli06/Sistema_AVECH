@@ -19,6 +19,13 @@ function redirectWithCookies(
 }
 
 export async function updateSession(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+
+  // Permitir el callback PKCE sin interferir en el intercambio de código por sesión
+  if (pathname === "/auth/callback") {
+    return NextResponse.next({ request });
+  }
+
   let supabaseResponse = NextResponse.next({
     request,
   });
@@ -51,11 +58,25 @@ export async function updateSession(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const { pathname } = request.nextUrl;
   const isAdminRoute = pathname === "/admin" || pathname.startsWith("/admin/");
   const isEntrenadorRoute =
     pathname === "/entrenador" || pathname.startsWith("/entrenador/");
   const isAuthRoute = pathname === "/login" || pathname === "/registro";
+  const isRecuperarRoute = pathname === "/recuperar-contrasena";
+  const isActualizarPasswordRoute = pathname === "/actualizar-contrasena";
+
+  // Permitir /recuperar-contrasena sin bucles de redirección
+  if (isRecuperarRoute) {
+    return supabaseResponse;
+  }
+
+  // /actualizar-contrasena exige sesión autenticada válida (proveniente de PKCE)
+  if (isActualizarPasswordRoute && !user) {
+    const recuperarUrl = request.nextUrl.clone();
+    recuperarUrl.pathname = "/recuperar-contrasena";
+    recuperarUrl.search = "?error=enlace_invalido";
+    return redirectWithCookies(recuperarUrl, supabaseResponse);
+  }
 
   // Rutas protegidas sin sesión -> /login
   if ((isAdminRoute || isEntrenadorRoute) && !user) {
@@ -65,8 +86,14 @@ export async function updateSession(request: NextRequest) {
     return redirectWithCookies(loginUrl, supabaseResponse);
   }
 
-  // Si hay usuario y accede a rutas protegidas o de autenticación, validar perfil/rol/estado
-  if (user && (isAdminRoute || isEntrenadorRoute || isAuthRoute)) {
+  // Si hay usuario y accede a rutas protegidas, de autenticación o cambio de contraseña, validar perfil/rol/estado
+  if (
+    user &&
+    (isAdminRoute ||
+      isEntrenadorRoute ||
+      isAuthRoute ||
+      isActualizarPasswordRoute)
+  ) {
     const { data: perfil } = await supabase
       .from("perfiles_usuario")
       .select("rol, estado")
@@ -75,12 +102,18 @@ export async function updateSession(request: NextRequest) {
 
     // Cuenta suspendida o sin perfil válido
     if (!perfil || perfil.estado === "SUSPENDIDO") {
-      if (isAdminRoute || isEntrenadorRoute) {
+      if (isAdminRoute || isEntrenadorRoute || isActualizarPasswordRoute) {
+        await supabase.auth.signOut();
         const loginUrl = request.nextUrl.clone();
         loginUrl.pathname = "/login";
         loginUrl.search = "?error=cuenta_suspendida";
         return redirectWithCookies(loginUrl, supabaseResponse);
       }
+      return supabaseResponse;
+    }
+
+    // Usuario autenticado y activo puede completar /actualizar-contrasena sin redirección
+    if (isActualizarPasswordRoute) {
       return supabaseResponse;
     }
 

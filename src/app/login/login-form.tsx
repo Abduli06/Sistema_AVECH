@@ -55,6 +55,14 @@ export function LoginForm({ initialError }: { initialError?: string }) {
           required
           disabled={isPending}
         />
+        <div className="flex justify-end">
+          <Link
+            href="/recuperar-contrasena"
+            className="inline-flex min-h-[44px] items-center px-1 text-sm font-medium text-sky-700 hover:text-sky-800 hover:underline"
+          >
+            ¿Olvidaste tu contraseña?
+          </Link>
+        </div>
       </div>
 
       <Button type="submit" className="w-full" disabled={isPending}>

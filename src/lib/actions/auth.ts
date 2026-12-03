@@ -8,6 +8,75 @@ import type { EstadoUsuario, RolSistema } from "@/lib/supabase/auth";
 export interface AuthActionState {
   error?: string;
   success?: string;
+  redirectTo?: string;
+}
+
+const MENSAJE_RECUPERACION_NEUTRO =
+  "Si el correo está registrado en A.V.E.CH., recibirás un enlace de recuperación en unos minutos.";
+
+const requestPasswordResetSchema = z.object({
+  correo: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .email("Ingresa un correo electrónico válido."),
+});
+
+const updatePasswordSchema = z
+  .object({
+    password: z
+      .string()
+      .min(8, "La contraseña debe tener al menos 8 caracteres.")
+      .max(128, "La contraseña es demasiado larga.")
+      .regex(
+        /[A-Z]/,
+        "La contraseña debe incluir al menos una letra mayúscula."
+      )
+      .regex(
+        /[a-z]/,
+        "La contraseña debe incluir al menos una letra minúscula."
+      )
+      .regex(/[0-9]/, "La contraseña debe incluir al menos un número."),
+    confirmar_password: z.string(),
+  })
+  .refine((data) => data.password === data.confirmar_password, {
+    message: "Las contraseñas no coinciden.",
+    path: ["confirmar_password"],
+  });
+
+/**
+ * Construye el origen confiable de la aplicación a partir de variables de entorno
+ * controladas por el servidor (nunca desde headers HTTP manipulables sin validar).
+ */
+function obtenerOrigenConfiable(): string {
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+  if (siteUrl) {
+    try {
+      const parsed = new URL(siteUrl);
+      if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+        return parsed.origin;
+      }
+    } catch {
+      // Continúa al respaldo seguro si NEXT_PUBLIC_SITE_URL es inválida
+    }
+  }
+
+  const vercelUrl = process.env.VERCEL_URL?.trim();
+  if (vercelUrl) {
+    try {
+      const normalized = vercelUrl.startsWith("http")
+        ? vercelUrl
+        : `https://${vercelUrl}`;
+      const parsed = new URL(normalized);
+      if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+        return parsed.origin;
+      }
+    } catch {
+      // Continúa al respaldo local
+    }
+  }
+
+  return "http://localhost:3000";
 }
 
 const loginSchema = z.object({
@@ -174,6 +243,109 @@ export async function registerAction(
   return {
     success:
       "Cuenta creada correctamente. Revisa tu correo electrónico para confirmar tu acceso y después inicia sesión.",
+  };
+}
+
+export async function requestPasswordResetAction(
+  _prevState: AuthActionState,
+  formData: FormData
+): Promise<AuthActionState> {
+  const parsed = requestPasswordResetSchema.safeParse({
+    correo: formData.get("correo"),
+  });
+
+  if (!parsed.success) {
+    return {
+      error:
+        parsed.error.issues[0]?.message ??
+        "Ingresa un correo electrónico válido.",
+    };
+  }
+
+  const redirectTo = `${obtenerOrigenConfiable()}/auth/callback?next=/actualizar-contrasena`;
+
+  try {
+    const supabase = await createClient();
+    // Ignoramos silenciosamente errores (incluyendo rate limit o usuario inexistente)
+    // para garantizar anti-enumeración de cuentas.
+    await supabase.auth.resetPasswordForEmail(parsed.data.correo, {
+      redirectTo,
+    });
+  } catch {
+    // Silencioso intencionalmente para no filtrar información de cuentas ni proveedor
+  }
+
+  return {
+    success: MENSAJE_RECUPERACION_NEUTRO,
+  };
+}
+
+export async function updatePasswordAction(
+  _prevState: AuthActionState,
+  formData: FormData
+): Promise<AuthActionState> {
+  const parsed = updatePasswordSchema.safeParse({
+    password: formData.get("password"),
+    confirmar_password: formData.get("confirmar_password"),
+  });
+
+  if (!parsed.success) {
+    return {
+      error:
+        parsed.error.issues[0]?.message ??
+        "Verifica que la nueva contraseña cumpla con los requisitos.",
+    };
+  }
+
+  const supabase = await createClient();
+
+  const {
+    data: { user },
+    error: userError,
+  } = await supabase.auth.getUser();
+
+  if (userError || !user) {
+    return {
+      error:
+        "Tu sesión de recuperación expiró o no es válida. Solicita un nuevo enlace.",
+      redirectTo: "/recuperar-contrasena?error=enlace_invalido",
+    };
+  }
+
+  const { data: perfil, error: perfilError } = await supabase
+    .from("perfiles_usuario")
+    .select("rol, estado")
+    .eq("id", user.id)
+    .single<{ rol: RolSistema; estado: EstadoUsuario }>();
+
+  if (perfilError || !perfil || perfil.estado === "SUSPENDIDO") {
+    await supabase.auth.signOut();
+    return {
+      error:
+        "Tu cuenta se encuentra suspendida o sin permisos activos. Comunícate con la directiva de A.V.E.CH.",
+      redirectTo: "/login?error=cuenta_suspendida",
+    };
+  }
+
+  const { error: updateError } = await supabase.auth.updateUser({
+    password: parsed.data.password,
+  });
+
+  if (updateError) {
+    const lower = updateError.message.toLowerCase();
+    if (lower.includes("same password") || lower.includes("different from")) {
+      return {
+        error: "La nueva contraseña debe ser diferente a la contraseña actual.",
+      };
+    }
+    return {
+      error: traducirErrorAuth(updateError.message),
+    };
+  }
+
+  return {
+    success: "Contraseña actualizada correctamente.",
+    redirectTo: perfil.rol === "ADMIN" ? "/admin" : "/entrenador",
   };
 }
 
