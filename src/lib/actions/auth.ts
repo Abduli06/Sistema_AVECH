@@ -22,21 +22,17 @@ const requestPasswordResetSchema = z.object({
     .email("Ingresa un correo electrónico válido."),
 });
 
+const strongPasswordSchema = z
+  .string()
+  .min(8, "La contraseña debe tener al menos 8 caracteres.")
+  .max(128, "La contraseña es demasiado larga.")
+  .regex(/[A-Z]/, "La contraseña debe incluir al menos una letra mayúscula.")
+  .regex(/[a-z]/, "La contraseña debe incluir al menos una letra minúscula.")
+  .regex(/[0-9]/, "La contraseña debe incluir al menos un número.");
+
 const updatePasswordSchema = z
   .object({
-    password: z
-      .string()
-      .min(8, "La contraseña debe tener al menos 8 caracteres.")
-      .max(128, "La contraseña es demasiado larga.")
-      .regex(
-        /[A-Z]/,
-        "La contraseña debe incluir al menos una letra mayúscula."
-      )
-      .regex(
-        /[a-z]/,
-        "La contraseña debe incluir al menos una letra minúscula."
-      )
-      .regex(/[0-9]/, "La contraseña debe incluir al menos un número."),
+    password: strongPasswordSchema,
     confirmar_password: z.string(),
   })
   .refine((data) => data.password === data.confirmar_password, {
@@ -108,9 +104,7 @@ const registerSchema = z
       .min(10, "Ingresa un teléfono válido de al menos 10 dígitos.")
       .max(20, "El teléfono es demasiado largo.")
       .regex(/^[0-9+\-\s()]+$/, "El teléfono contiene caracteres no válidos."),
-    password: z
-      .string()
-      .min(6, "La contraseña debe tener al menos 6 caracteres."),
+    password: strongPasswordSchema,
     confirmar_password: z.string(),
   })
   .refine((data) => data.password === data.confirmar_password, {
