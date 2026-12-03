@@ -92,6 +92,7 @@ El sistema generará dos documentos PDF con diseño fiel a los formatos vigentes
 * Políticas estrictas verificando `auth.uid()` y el rol almacenado en `perfiles_usuario`:
   * Los entrenadores solo pueden leer/escribir filas vinculadas a `equipos.entrenador_id = auth.uid()`.
   * Ninguna validación crítica depende únicamente del frontend; las restricciones de unicidad, cierre de torneo y permisos de edición se hacen cumplir en base de datos y Server Actions.
+  * **Recuperación de contraseña segura (PKCE):** Flujo mediante código de un solo uso (`/auth/callback`) con lista blanca estricta de rutas internas (bloqueo de *Open Redirect*), mensajes neutros anti-enumeración de correos y validación de estado `ACTIVO` en `perfiles_usuario` antes de permitir el cambio de clave.
 
 ---
 
