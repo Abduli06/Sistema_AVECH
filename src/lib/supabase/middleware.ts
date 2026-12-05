@@ -126,10 +126,14 @@ export async function updateSession(request: NextRequest) {
       return redirectWithCookies(targetUrl, supabaseResponse);
     }
 
-    // Protección estricta de /entrenador/*
-    if (isEntrenadorRoute && perfil.rol !== "ENTRENADOR") {
+    // Protección de /entrenador/* (acceso compartido para ENTRENADOR y ADMIN activos)
+    if (
+      isEntrenadorRoute &&
+      perfil.rol !== "ENTRENADOR" &&
+      perfil.rol !== "ADMIN"
+    ) {
       const targetUrl = request.nextUrl.clone();
-      targetUrl.pathname = perfil.rol === "ADMIN" ? "/admin" : "/login";
+      targetUrl.pathname = "/login";
       targetUrl.search = "";
       return redirectWithCookies(targetUrl, supabaseResponse);
     }

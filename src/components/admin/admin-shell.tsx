@@ -11,6 +11,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  SearchCheck,
   Shield,
   ShieldCheck,
   Trophy,
@@ -32,6 +33,7 @@ interface NavItem {
 const ADMIN_NAV_ITEMS: NavItem[] = [
   { label: "Dashboard", href: "/admin", icon: LayoutDashboard },
   { label: "Padrón General", href: "/admin/padron", icon: ClipboardList },
+  { label: "Buscador CURP", href: "/entrenador/personas", icon: SearchCheck },
   { label: "Importar SIRED", href: "/admin/importar", icon: FileSpreadsheet },
   {
     label: "Pendientes SIRED",
