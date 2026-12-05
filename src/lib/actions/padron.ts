@@ -38,6 +38,8 @@ export interface PersonaPadronRow {
   liga_nombre: string | null;
   liga_origen_texto: string | null;
   lugar_residencia: string | null;
+  foto_path: string | null;
+  foto_url: string | null;
   equipos: EquipoAsociadoResumen[];
 }
 

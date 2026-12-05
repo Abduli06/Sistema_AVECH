@@ -49,6 +49,7 @@ interface PersonaPadronDbRow {
   liga_origen_id: string | null;
   liga_origen_texto: string | null;
   lugar_residencia: string | null;
+  foto_path: string | null;
   liga: LigaJoinRow | LigaJoinRow[] | null;
   cedula_integrantes: CedulaIntegranteJoinRow[] | null;
 }
@@ -126,6 +127,7 @@ async function cargarTodasLasPersonas(
     liga_origen_id,
     liga_origen_texto,
     lugar_residencia,
+    foto_path,
     liga:ligas(id, nombre),
     cedula_integrantes(
       rol_en_equipo,
@@ -144,6 +146,7 @@ async function cargarTodasLasPersonas(
     liga_origen_id,
     liga_origen_texto,
     lugar_residencia,
+    foto_path,
     liga:ligas(id, nombre),
     cedula_integrantes(
       rol_en_equipo,
@@ -242,6 +245,21 @@ async function PadronContent() {
         ? normalizarRol(p.funcion)
         : equipos[0]?.rol_en_equipo ?? "JUGADOR";
 
+      let fotoUrl: string | null = null;
+      if (p.foto_path) {
+        if (
+          p.foto_path.startsWith("http://") ||
+          p.foto_path.startsWith("https://")
+        ) {
+          fotoUrl = p.foto_path;
+        } else {
+          const { data: urlData } = supabase.storage
+            .from("fotos-atletas")
+            .getPublicUrl(p.foto_path);
+          fotoUrl = urlData.publicUrl || null;
+        }
+      }
+
       return {
         id: p.id,
         curp: p.curp,
@@ -259,6 +277,8 @@ async function PadronContent() {
         liga_nombre: extraerLigaNombre(p.liga),
         liga_origen_texto: p.liga_origen_texto,
         lugar_residencia: p.lugar_residencia,
+        foto_path: p.foto_path,
+        foto_url: fotoUrl,
         equipos,
       };
     }

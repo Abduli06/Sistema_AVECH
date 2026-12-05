@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import * as XLSX from "xlsx";
 import {
   AlertTriangle,
+  Camera,
   ChevronLeft,
   ChevronRight,
   Download,
@@ -14,6 +15,7 @@ import {
   Pencil,
   Save,
   Search,
+  User,
   Users,
   X,
 } from "lucide-react";
@@ -39,6 +41,10 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  FotoPersonaUploader,
+  type FotoActualizadaPayload,
+} from "@/components/personas/foto-persona-uploader";
 
 interface PadronManagerProps {
   personasIniciales: PersonaPadronRow[];
@@ -60,6 +66,42 @@ interface EditFormState {
   folio_sired: string;
   liga_origen_id: string;
   liga_origen_texto: string | null;
+  foto_path: string | null;
+  foto_url: string | null;
+}
+
+function AvatarPersonaMini({
+  fotoUrl,
+  nombre,
+  size = "sm",
+}: {
+  fotoUrl: string | null;
+  nombre: string;
+  size?: "sm" | "md";
+}) {
+  const [errorCarga, setErrorCarga] = useState(false);
+  const dimClass = size === "md" ? "h-11 w-11" : "h-8 w-8";
+
+  if (fotoUrl && !errorCarga) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={fotoUrl}
+        alt={`Foto de ${nombre}`}
+        onError={() => setErrorCarga(true)}
+        className={`${dimClass} shrink-0 rounded-full border border-slate-200 object-cover`}
+      />
+    );
+  }
+
+  return (
+    <span
+      aria-hidden="true"
+      className={`${dimClass} inline-flex shrink-0 items-center justify-center rounded-full border border-slate-200 bg-slate-100 text-slate-400`}
+    >
+      <User className={size === "md" ? "h-5 w-5" : "h-4 w-4"} />
+    </span>
+  );
 }
 
 const SIN_LIGA_VINCULADA_KEY = "__SIN_LIGA_VINCULADA__";
@@ -294,7 +336,36 @@ export function PadronManager({
       folio_sired: persona.folio_sired ?? "",
       liga_origen_id: persona.liga_origen_id ?? "",
       liga_origen_texto: persona.liga_origen_texto,
+      foto_path: persona.foto_path,
+      foto_url: persona.foto_url,
     });
+  };
+
+  const handleFotoActualizadaModal = (payload: FotoActualizadaPayload) => {
+    if (!editForm) return;
+    const personaId = editForm.persona_id;
+
+    setEditForm((prev) =>
+      prev
+        ? {
+            ...prev,
+            foto_path: payload.foto_path,
+            foto_url: payload.foto_url,
+          }
+        : null
+    );
+
+    setPersonas((prev) =>
+      prev.map((p) =>
+        p.id === personaId
+          ? {
+              ...p,
+              foto_path: payload.foto_path,
+              foto_url: payload.foto_url,
+            }
+          : p
+      )
+    );
   };
 
   const cerrarModal = () => {
@@ -815,7 +886,15 @@ export function PadronManager({
 
                           {/* Nombre Completo */}
                           <td className="border-r border-slate-200/70 px-3 py-2 font-medium text-slate-900">
-                            {nombreCompleto}
+                            <div className="flex items-center gap-2.5">
+                              <AvatarPersonaMini
+                                key={persona.foto_url ?? "sin-foto"}
+                                fotoUrl={persona.foto_url}
+                                nombre={nombreCompleto}
+                                size="sm"
+                              />
+                              <span>{nombreCompleto}</span>
+                            </div>
                           </td>
 
                           {/* Edad / F. Nac. */}
@@ -932,13 +1011,21 @@ export function PadronManager({
                   return (
                     <div key={persona.id} className="space-y-3 p-4">
                       <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="font-semibold text-slate-900">
-                            {nombreCompleto}
-                          </p>
-                          <p className="mt-0.5 font-mono text-xs text-slate-600">
-                            {persona.curp}
-                          </p>
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <AvatarPersonaMini
+                            key={persona.foto_url ?? "sin-foto"}
+                            fotoUrl={persona.foto_url}
+                            nombre={nombreCompleto}
+                            size="md"
+                          />
+                          <div className="min-w-0">
+                            <p className="truncate font-semibold text-slate-900">
+                              {nombreCompleto}
+                            </p>
+                            <p className="mt-0.5 font-mono text-xs text-slate-600">
+                              {persona.curp}
+                            </p>
+                          </div>
                         </div>
                         {persona.folio_sired ? (
                           <Badge
@@ -1107,6 +1194,27 @@ export function PadronManager({
               >
                 <X className="h-5 w-5" />
               </button>
+            </div>
+
+            <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+              <div className="mb-2.5 flex items-center gap-2 text-xs font-semibold text-slate-800">
+                <Camera className="h-4 w-4 text-emerald-600" />
+                Fotografía Oficial
+              </div>
+              <FotoPersonaUploader
+                personaId={editForm.persona_id}
+                curp={editForm.curp}
+                nombreCompleto={[
+                  editForm.nombres,
+                  editForm.apellido_paterno,
+                  editForm.apellido_materno,
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+                fotoUrlActual={editForm.foto_url}
+                variant="compact"
+                onFotoActualizada={handleFotoActualizadaModal}
+              />
             </div>
 
             <form onSubmit={guardarEdicion} className="mt-4 space-y-4">

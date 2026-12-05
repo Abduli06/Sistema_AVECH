@@ -40,6 +40,10 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
+  FotoPersonaUploader,
+  type FotoActualizadaPayload,
+} from "@/components/personas/foto-persona-uploader";
+import {
   Card,
   CardContent,
   CardDescription,
@@ -128,7 +132,6 @@ export function PersonasBuscadorFicha({
   // Estado de edición (solo ADMIN sobre ficha existente)
   const [editandoAdmin, setEditandoAdmin] = useState(false);
   const [formState, setFormState] = useState<FormPersonaState>(FORM_VACIO);
-  const [fotoConError, setFotoConError] = useState(false);
 
   const [isSearchingCurp, startSearchCurp] = useTransition();
   const [isSearchingNombre, startSearchNombre] = useTransition();
@@ -138,7 +141,6 @@ export function PersonasBuscadorFicha({
     setCurpInput(persona.curp);
     setErrorCurp(null);
     setEditandoAdmin(false);
-    setFotoConError(false);
     setVista({ tipo: "ficha", persona });
     setFormState({
       curp: persona.curp,
@@ -184,7 +186,6 @@ export function PersonasBuscadorFicha({
         toast.success("Persona encontrada en el padrón oficial A.V.E.CH.");
       } else {
         setEditandoAdmin(false);
-        setFotoConError(false);
         setVista({
           tipo: "alta",
           curp: res.data.curp,
@@ -294,9 +295,37 @@ export function PersonasBuscadorFicha({
     setCurpInput("");
     setErrorCurp(null);
     setEditandoAdmin(false);
-    setFotoConError(false);
     setVista({ tipo: "inicial" });
     setFormState(FORM_VACIO);
+  };
+
+  const handleFotoActualizada = (payload: FotoActualizadaPayload) => {
+    setVista((prev) => {
+      if (prev.tipo !== "ficha") return prev;
+      return {
+        ...prev,
+        persona: {
+          ...prev.persona,
+          foto_path: payload.foto_path,
+          foto_url: payload.foto_url,
+        },
+      };
+    });
+
+    if (vista.tipo === "ficha") {
+      const personaId = vista.persona.id;
+      setResultadosNombre((prev) =>
+        prev.map((item) =>
+          item.id === personaId
+            ? {
+                ...item,
+                foto_path: payload.foto_path,
+                foto_url: payload.foto_url,
+              }
+            : item
+        )
+      );
+    }
   };
 
   const handleCurpEdicionAdminChange = (valor: string) => {
@@ -889,7 +918,7 @@ export function PersonasBuscadorFicha({
             </CardContent>
           </Card>
 
-          {/* Columna lateral: Bloque Fotografía Oficial del Atleta (preparado para 2.2) */}
+          {/* Columna lateral: Bloque Fotografía Oficial del Atleta */}
           <Card className="h-fit">
             <CardHeader className="pb-3">
               <CardTitle className="flex items-center gap-2 text-base">
@@ -898,44 +927,18 @@ export function PersonasBuscadorFicha({
               </CardTitle>
               <CardDescription className="text-xs">
                 Imagen utilizada en Cédula Oficial y validación en mesa.
+                Disponible para actualizar tanto por Entrenador como por
+                Administrador.
               </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="flex aspect-square w-full flex-col items-center justify-center overflow-hidden rounded-xl border-2 border-dashed border-slate-200 bg-slate-50">
-                {vista.persona.foto_url && !fotoConError ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={vista.persona.foto_url}
-                    alt={`Fotografía oficial de ${nombreCompleto(vista.persona)}`}
-                    onError={() => setFotoConError(true)}
-                    className="h-full w-full object-cover"
-                  />
-                ) : (
-                  <div className="flex flex-col items-center justify-center px-4 text-center">
-                    <div className="flex h-14 w-14 items-center justify-center rounded-full bg-slate-200/80 text-slate-500">
-                      <Camera className="h-7 w-7" />
-                    </div>
-                    <p className="mt-3 text-sm font-semibold text-slate-700">
-                      Sin fotografía
-                    </p>
-                    <p className="mt-1 text-xs text-slate-500">
-                      Aún no se ha cargado una fotografía oficial para este
-                      registro.
-                    </p>
-                  </div>
-                )}
-              </div>
-
-              <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
-                <p className="font-medium text-slate-800">
-                  Carga y compresión WebP (Próximamente — 2.2)
-                </p>
-                <p className="mt-1 leading-relaxed">
-                  Aquí podrás tomar o seleccionar la foto del atleta con
-                  compresión automática en navegador (&le; 150 KB, máx. 600x600
-                  px).
-                </p>
-              </div>
+            <CardContent>
+              <FotoPersonaUploader
+                personaId={vista.persona.id}
+                curp={vista.persona.curp}
+                nombreCompleto={nombreCompleto(vista.persona)}
+                fotoUrlActual={vista.persona.foto_url}
+                onFotoActualizada={handleFotoActualizada}
+              />
             </CardContent>
           </Card>
         </div>

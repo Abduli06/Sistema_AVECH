@@ -499,3 +499,233 @@ export async function actualizarPersonaAdminAction(
     data: mapearPersonaFicha(data, supabase),
   };
 }
+
+export interface FotoPersonaActualizada {
+  persona_id: string;
+  foto_path: string | null;
+  foto_url: string | null;
+}
+
+const FOTO_MAX_BYTES_SERVER = 150 * 1024;
+const FOTO_ALLOWED_SERVER_MIMES = new Set(["image/webp", "image/jpeg"]);
+const BUCKET_FOTOS = "fotos-atletas";
+
+const personaIdSchema = z.string().uuid("Identificador de persona inválido.");
+
+function traducirErrorStorage(error: { message?: string; statusCode?: string | number }): string {
+  const msg = (error.message ?? "").toLowerCase();
+  if (
+    msg.includes("row-level security") ||
+    msg.includes("violates") ||
+    msg.includes("unauthorized") ||
+    msg.includes("not allowed") ||
+    error.statusCode === "403" ||
+    error.statusCode === 403
+  ) {
+    return "Permiso denegado en el bucket 'fotos-atletas'. Verifica que la migración 0005_storage_fotos_atletas_policies.sql esté aplicada en Supabase.";
+  }
+  if (msg.includes("bucket not found")) {
+    return "El bucket 'fotos-atletas' no existe en Supabase Storage.";
+  }
+  return error.message || "Error al gestionar la fotografía en Supabase Storage.";
+}
+
+/**
+ * Sube o reemplaza la fotografía oficial de una persona en el bucket `fotos-atletas`
+ * y actualiza `public.personas.foto_path`. Permitido para ADMIN y ENTRENADOR activos.
+ */
+export async function subirFotoPersonaAction(
+  formData: FormData
+): Promise<ActionResult<FotoPersonaActualizada>> {
+  const auth = await validarUsuarioActivo();
+  if (!auth.ok) return { ok: false, error: auth.error };
+
+  const personaIdRaw = formData.get("persona_id");
+  const parsedId = personaIdSchema.safeParse(
+    typeof personaIdRaw === "string" ? personaIdRaw : ""
+  );
+  if (!parsedId.success) {
+    return {
+      ok: false,
+      error: parsedId.error.issues[0]?.message ?? "Persona inválida.",
+    };
+  }
+
+  const fileEntry = formData.get("file");
+  if (!(fileEntry instanceof File)) {
+    return {
+      ok: false,
+      error: "No se recibió el archivo de fotografía para subir.",
+    };
+  }
+
+  if (!FOTO_ALLOWED_SERVER_MIMES.has(fileEntry.type)) {
+    return {
+      ok: false,
+      error: "La fotografía debe comprimirse en formato WebP o JPEG antes de subirla.",
+    };
+  }
+
+  if (fileEntry.size === 0) {
+    return { ok: false, error: "El archivo de fotografía está vacío." };
+  }
+
+  if (fileEntry.size > FOTO_MAX_BYTES_SERVER) {
+    return {
+      ok: false,
+      error: "La fotografía excede el límite máximo permitido de 150 KB.",
+    };
+  }
+
+  const personaId = parsedId.data;
+  const supabase = await createClient();
+
+  const { data: personaActual, error: fetchError } = await supabase
+    .from("personas")
+    .select("id, curp, foto_path")
+    .eq("id", personaId)
+    .maybeSingle<{ id: string; curp: string; foto_path: string | null }>();
+
+  if (fetchError) {
+    return { ok: false, error: traducirErrorPersona(fetchError) };
+  }
+  if (!personaActual) {
+    return {
+      ok: false,
+      error: "La persona seleccionada ya no existe en el padrón oficial.",
+    };
+  }
+
+  const extension = fileEntry.type === "image/webp" ? "webp" : "jpg";
+  const storagePath = `personas/${personaActual.curp}.${extension}`;
+  const buffer = new Uint8Array(await fileEntry.arrayBuffer());
+
+  const { error: uploadError } = await supabase.storage
+    .from(BUCKET_FOTOS)
+    .upload(storagePath, buffer, {
+      contentType: fileEntry.type,
+      upsert: true,
+      cacheControl: "3600",
+    });
+
+  if (uploadError) {
+    return { ok: false, error: traducirErrorStorage(uploadError) };
+  }
+
+  const { error: updateError } = await supabase
+    .from("personas")
+    .update({ foto_path: storagePath })
+    .eq("id", personaId);
+
+  if (updateError) {
+    if (personaActual.foto_path !== storagePath) {
+      await supabase.storage.from(BUCKET_FOTOS).remove([storagePath]);
+    }
+    return { ok: false, error: traducirErrorPersona(updateError) };
+  }
+
+  // Si existía un archivo previo con otra ruta/extensión (ej. .jpg -> .webp), eliminarlo para no dejar huérfanos
+  if (
+    personaActual.foto_path &&
+    personaActual.foto_path !== storagePath &&
+    !personaActual.foto_path.startsWith("http://") &&
+    !personaActual.foto_path.startsWith("https://")
+  ) {
+    await supabase.storage
+      .from(BUCKET_FOTOS)
+      .remove([personaActual.foto_path]);
+  }
+
+  const { data: urlData } = supabase.storage
+    .from(BUCKET_FOTOS)
+    .getPublicUrl(storagePath);
+
+  revalidatePath("/entrenador/personas");
+  revalidatePath("/entrenador");
+  revalidatePath("/admin/padron");
+  revalidatePath("/admin/sired-pendientes");
+
+  return {
+    ok: true,
+    data: {
+      persona_id: personaId,
+      foto_path: storagePath,
+      foto_url: urlData.publicUrl || null,
+    },
+  };
+}
+
+/**
+ * Elimina la fotografía oficial de una persona en Storage y limpia `foto_path = NULL`.
+ * Permitido para ADMIN y ENTRENADOR activos.
+ */
+export async function eliminarFotoPersonaAction(
+  personaIdInput: string
+): Promise<ActionResult<FotoPersonaActualizada>> {
+  const auth = await validarUsuarioActivo();
+  if (!auth.ok) return { ok: false, error: auth.error };
+
+  const parsedId = personaIdSchema.safeParse(personaIdInput);
+  if (!parsedId.success) {
+    return {
+      ok: false,
+      error: parsedId.error.issues[0]?.message ?? "Persona inválida.",
+    };
+  }
+
+  const personaId = parsedId.data;
+  const supabase = await createClient();
+
+  const { data: personaActual, error: fetchError } = await supabase
+    .from("personas")
+    .select("id, foto_path")
+    .eq("id", personaId)
+    .maybeSingle<{ id: string; foto_path: string | null }>();
+
+  if (fetchError) {
+    return { ok: false, error: traducirErrorPersona(fetchError) };
+  }
+  if (!personaActual) {
+    return {
+      ok: false,
+      error: "La persona seleccionada ya no existe en el padrón oficial.",
+    };
+  }
+
+  if (
+    personaActual.foto_path &&
+    !personaActual.foto_path.startsWith("http://") &&
+    !personaActual.foto_path.startsWith("https://")
+  ) {
+    const { error: removeError } = await supabase.storage
+      .from(BUCKET_FOTOS)
+      .remove([personaActual.foto_path]);
+
+    if (removeError) {
+      return { ok: false, error: traducirErrorStorage(removeError) };
+    }
+  }
+
+  const { error: updateError } = await supabase
+    .from("personas")
+    .update({ foto_path: null })
+    .eq("id", personaId);
+
+  if (updateError) {
+    return { ok: false, error: traducirErrorPersona(updateError) };
+  }
+
+  revalidatePath("/entrenador/personas");
+  revalidatePath("/entrenador");
+  revalidatePath("/admin/padron");
+  revalidatePath("/admin/sired-pendientes");
+
+  return {
+    ok: true,
+    data: {
+      persona_id: personaId,
+      foto_path: null,
+      foto_url: null,
+    },
+  };
+}
