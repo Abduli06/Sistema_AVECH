@@ -10,6 +10,15 @@ export const MAX_PHOTO_DIMENSION = 600;
 export const MAX_PHOTO_BYTES = 150 * 1024; // 150 KB exactos
 export const MAX_INPUT_PHOTO_BYTES = 15 * 1024 * 1024; // 15 MB límite de entrada
 
+export interface PhotoCropArea {
+  /** Coordenada X inicial en píxeles de la imagen original */
+  sx: number;
+  /** Coordenada Y inicial en píxeles de la imagen original */
+  sy: number;
+  /** Lado del recuadro 1:1 en píxeles de la imagen original */
+  size: number;
+}
+
 export interface CompressedPhotoResult {
   file: File;
   blob: Blob;
@@ -46,6 +55,24 @@ function isSupportedInputFile(file: File): boolean {
     name.endsWith(".png") ||
     name.endsWith(".webp")
   );
+}
+
+export function validatePhotoInputFile(inputFile: File): void {
+  if (!isSupportedInputFile(inputFile)) {
+    throw new Error(
+      "Formato no compatible. Selecciona una imagen en formato JPG, PNG o WebP."
+    );
+  }
+
+  if (inputFile.size === 0) {
+    throw new Error("El archivo de imagen está vacío.");
+  }
+
+  if (inputFile.size > MAX_INPUT_PHOTO_BYTES) {
+    throw new Error(
+      "La imagen seleccionada supera 15 MB. Selecciona una fotografía más ligera."
+    );
+  }
 }
 
 function detectWebpCanvasSupport(): boolean {
@@ -124,7 +151,8 @@ function drawCredentialSquare(
   source: CanvasImageSource,
   srcWidth: number,
   srcHeight: number,
-  targetSize: number
+  targetSize: number,
+  cropArea?: PhotoCropArea
 ): void {
   canvas.width = targetSize;
   canvas.height = targetSize;
@@ -140,13 +168,24 @@ function drawCredentialSquare(
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
 
-  // Recorte centrado cuadrado tipo credencial (con ligero enfoque superior en fotos verticales)
-  const cropSide = Math.min(srcWidth, srcHeight);
-  const sx = Math.max(0, Math.floor((srcWidth - cropSide) / 2));
-  const sy =
-    srcHeight > srcWidth
-      ? Math.max(0, Math.floor((srcHeight - cropSide) * 0.2))
-      : Math.max(0, Math.floor((srcHeight - cropSide) / 2));
+  let sx: number;
+  let sy: number;
+  let cropSide: number;
+
+  if (cropArea && Number.isFinite(cropArea.size) && cropArea.size > 0) {
+    const maxSide = Math.min(srcWidth, srcHeight);
+    cropSide = Math.max(1, Math.min(cropArea.size, maxSide));
+    sx = Math.max(0, Math.min(cropArea.sx, srcWidth - cropSide));
+    sy = Math.max(0, Math.min(cropArea.sy, srcHeight - cropSide));
+  } else {
+    // Recorte centrado cuadrado tipo credencial (con ligero enfoque superior en fotos verticales)
+    cropSide = Math.min(srcWidth, srcHeight);
+    sx = Math.max(0, Math.floor((srcWidth - cropSide) / 2));
+    sy =
+      srcHeight > srcWidth
+        ? Math.max(0, Math.floor((srcHeight - cropSide) * 0.2))
+        : Math.max(0, Math.floor((srcHeight - cropSide) / 2));
+  }
 
   ctx.drawImage(
     source,
@@ -164,33 +203,20 @@ function drawCredentialSquare(
 /**
  * Procesa una imagen en el navegador usando <canvas>:
  * - Valida formato (JPEG, PNG, WebP).
- * - Aplica recorte centrado cuadrado tipo credencial (máx. 600x600 px).
+ * - Aplica recorte cuadrado tipo credencial (área exacta del usuario o centrado automático) a 600x600 px.
  * - Comprime iterativamente a WebP (con respaldo JPEG si el navegador no soporta WebP)
  *   garantizando un peso final <= 150 KB.
  */
 export async function compressAthletePhoto(
   inputFile: File,
-  baseFilename = "foto-atleta"
+  baseFilename = "foto-atleta",
+  cropArea?: PhotoCropArea
 ): Promise<CompressedPhotoResult> {
   if (typeof window === "undefined" || typeof document === "undefined") {
     throw new Error("La compresión de imágenes solo puede ejecutarse en el navegador.");
   }
 
-  if (!isSupportedInputFile(inputFile)) {
-    throw new Error(
-      "Formato no compatible. Selecciona una imagen en formato JPG, PNG o WebP."
-    );
-  }
-
-  if (inputFile.size === 0) {
-    throw new Error("El archivo de imagen está vacío.");
-  }
-
-  if (inputFile.size > MAX_INPUT_PHOTO_BYTES) {
-    throw new Error(
-      "La imagen seleccionada supera 15 MB. Selecciona una fotografía más ligera."
-    );
-  }
+  validatePhotoInputFile(inputFile);
 
   const decoded = await decodeImageFile(inputFile);
 
@@ -205,7 +231,9 @@ export async function compressAthletePhoto(
       : "image/jpeg";
 
     const cropSide = Math.min(decoded.width, decoded.height);
-    const initialTarget = Math.min(MAX_PHOTO_DIMENSION, cropSide);
+    const initialTarget = cropArea
+      ? MAX_PHOTO_DIMENSION
+      : Math.min(MAX_PHOTO_DIMENSION, cropSide);
     const dimensionCandidates = [
       initialTarget,
       Math.min(480, initialTarget),
@@ -226,7 +254,8 @@ export async function compressAthletePhoto(
         decoded.source,
         decoded.width,
         decoded.height,
-        targetSize
+        targetSize,
+        cropArea
       );
 
       for (const quality of QUALITY_STEPS) {

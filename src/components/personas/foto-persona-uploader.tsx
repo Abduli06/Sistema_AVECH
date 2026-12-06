@@ -8,19 +8,19 @@ import {
   ImagePlus,
   Loader2,
   Trash2,
-  Upload,
-  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
   compressAthletePhoto,
   formatFileSize,
-  type CompressedPhotoResult,
+  validatePhotoInputFile,
+  type PhotoCropArea,
 } from "@/lib/images/compress-photo";
 import {
   eliminarFotoPersonaAction,
   subirFotoPersonaAction,
 } from "@/lib/actions/personas";
+import { FotoCropModal } from "@/components/personas/foto-crop-modal";
 import { Button } from "@/components/ui/button";
 
 export interface FotoActualizadaPayload {
@@ -54,36 +54,23 @@ export function FotoPersonaUploader({
   const inputGaleriaRef = useRef<HTMLInputElement | null>(null);
   const inputCamaraRef = useRef<HTMLInputElement | null>(null);
 
-  const [comprimiendo, setComprimiendo] = useState(false);
-  const [subiendo, setSubiendo] = useState(false);
+  const [archivoParaRecortar, setArchivoParaRecortar] = useState<File | null>(
+    null
+  );
+  const [procesandoSubida, setProcesandoSubida] = useState(false);
   const [eliminando, setEliminando] = useState(false);
   const [confirmandoEliminar, setConfirmandoEliminar] = useState(false);
   const [fotoConError, setFotoConError] = useState(false);
   const [errorLocal, setErrorLocal] = useState<string | null>(null);
-
-  const [pendiente, setPendiente] = useState<{
-    result: CompressedPhotoResult;
-    previewUrl: string;
-  } | null>(null);
-
-  // Limpiar object URL al desmontar o reemplazar vista previa
-  useEffect(() => {
-    return () => {
-      if (pendiente?.previewUrl) {
-        URL.revokeObjectURL(pendiente.previewUrl);
-      }
-    };
-  }, [pendiente]);
+  const [errorModal, setErrorModal] = useState<string | null>(null);
 
   // Reiniciar estados internos si cambia la persona activa
   useEffect(() => {
     setFotoConError(false);
     setErrorLocal(null);
+    setErrorModal(null);
     setConfirmandoEliminar(false);
-    setPendiente((prev) => {
-      if (prev?.previewUrl) URL.revokeObjectURL(prev.previewUrl);
-      return null;
-    });
+    setArchivoParaRecortar(null);
   }, [personaId]);
 
   // Si llega una nueva fotoUrlActual desde el padre, limpiar error previo de imagen
@@ -91,69 +78,65 @@ export function FotoPersonaUploader({
     setFotoConError(false);
   }, [fotoUrlActual]);
 
-  const ocupado = comprimiendo || subiendo || eliminando;
+  const ocupado = procesandoSubida || eliminando;
 
   const limpiarInputs = () => {
     if (inputGaleriaRef.current) inputGaleriaRef.current.value = "";
     if (inputCamaraRef.current) inputCamaraRef.current.value = "";
   };
 
-  const cancelarSeleccion = () => {
-    if (subiendo) return;
-    setPendiente((prev) => {
-      if (prev?.previewUrl) URL.revokeObjectURL(prev.previewUrl);
-      return null;
-    });
-    setErrorLocal(null);
-    limpiarInputs();
-  };
-
-  const handleArchivoSeleccionado = async (
+  const handleArchivoSeleccionado = (
     event: React.ChangeEvent<HTMLInputElement>
   ) => {
     const file = event.target.files?.[0];
+    limpiarInputs();
     if (!file) return;
 
     setErrorLocal(null);
+    setErrorModal(null);
     setConfirmandoEliminar(false);
-    setComprimiendo(true);
 
     try {
-      const compressed = await compressAthletePhoto(file, curp);
-      const previewUrl = URL.createObjectURL(compressed.blob);
-
-      setPendiente((prev) => {
-        if (prev?.previewUrl) URL.revokeObjectURL(prev.previewUrl);
-        return { result: compressed, previewUrl };
-      });
+      validatePhotoInputFile(file);
+      setArchivoParaRecortar(file);
     } catch (err) {
       const msg =
         err instanceof Error
           ? err.message
-          : "No se pudo procesar la fotografía seleccionada.";
+          : "No se pudo validar la fotografía seleccionada.";
       setErrorLocal(msg);
       toast.error(msg);
-    } finally {
-      setComprimiendo(false);
-      limpiarInputs();
     }
   };
 
-  const handleConfirmarSubida = async () => {
-    if (!pendiente || ocupado) return;
+  const handleCancelarRecorte = () => {
+    if (procesandoSubida) return;
+    setArchivoParaRecortar(null);
+    setErrorModal(null);
+  };
 
-    setSubiendo(true);
+  const handleAplicarRecorteYSubir = async (cropArea: PhotoCropArea) => {
+    if (!archivoParaRecortar || procesandoSubida) return;
+
+    setProcesandoSubida(true);
+    setErrorModal(null);
     setErrorLocal(null);
 
     try {
+      const compressed = await compressAthletePhoto(
+        archivoParaRecortar,
+        curp,
+        cropArea
+      );
+
       const formData = new FormData();
       formData.append("persona_id", personaId);
-      formData.append("file", pendiente.result.file);
+      formData.append("file", compressed.file);
 
       const res = await subirFotoPersonaAction(formData);
       if (!res.ok || !res.data) {
         const msg = res.error ?? "No se pudo subir la fotografía oficial.";
-        setErrorLocal(msg);
+        setErrorModal(msg);
         toast.error(msg);
         return;
       }
@@ -164,21 +147,21 @@ export function FotoPersonaUploader({
         foto_url: urlConVersion,
       });
 
-      setPendiente((prev) => {
-        if (prev?.previewUrl) URL.revokeObjectURL(prev.previewUrl);
-        return null;
-      });
+      setArchivoParaRecortar(null);
       setFotoConError(false);
 
       toast.success(
-        `Fotografía guardada (${formatFileSize(pendiente.result.compressedSizeBytes)} · ${pendiente.result.extension.toUpperCase()}).`
+        `Fotografía guardada (${formatFileSize(compressed.compressedSizeBytes)} · ${compressed.width}×${compressed.height} · ${compressed.extension.toUpperCase()}).`
       );
-    } catch {
-      const msg = "Error de conexión al subir la fotografía. Intenta nuevamente.";
-      setErrorLocal(msg);
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Error de conexión al procesar o subir la fotografía. Intenta nuevamente.";
+      setErrorModal(msg);
       toast.error(msg);
     } finally {
-      setSubiendo(false);
+      setProcesandoSubida(false);
     }
   };
 
@@ -210,23 +193,8 @@ export function FotoPersonaUploader({
     }
   };
 
-  const imagenVisible = pendiente
-    ? pendiente.previewUrl
-    : fotoUrlActual && !fotoConError
-      ? fotoUrlActual
-      : null;
-
-  const porcentajeAhorro = pendiente
-    ? Math.max(
-        0,
-        Math.round(
-          (1 -
-            pendiente.result.compressedSizeBytes /
-              Math.max(1, pendiente.result.originalSizeBytes)) *
-            100
-        )
-      )
-    : 0;
+  const imagenVisible =
+    fotoUrlActual && !fotoConError ? fotoUrlActual : null;
 
   const isCompact = variant === "compact";
 
@@ -265,26 +233,17 @@ export function FotoPersonaUploader({
           className={
             isCompact
               ? "relative mx-auto flex h-28 w-28 shrink-0 flex-col items-center justify-center overflow-hidden rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 sm:mx-0"
-              : "relative flex aspect-square w-full flex-col items-center justify-center overflow-hidden rounded-xl border-2 border-dashed border-slate-200 bg-slate-50"
+              : "relative mx-auto flex aspect-square w-full max-w-[260px] flex-col items-center justify-center overflow-hidden rounded-xl border-2 border-dashed border-slate-200 bg-slate-50 xl:max-w-none"
           }
         >
           {imagenVisible ? (
-            <>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={imagenVisible}
-                alt={`Fotografía oficial de ${nombreCompleto}`}
-                onError={() => {
-                  if (!pendiente) setFotoConError(true);
-                }}
-                className="h-full w-full object-cover"
-              />
-              {pendiente && (
-                <span className="absolute right-2 bottom-2 rounded-full bg-emerald-600/95 px-2.5 py-0.5 text-[11px] font-semibold text-white shadow-xs">
-                  Vista previa
-                </span>
-              )}
-            </>
+            /* eslint-disable-next-line @next/next/no-img-element */
+            <img
+              src={imagenVisible}
+              alt={`Fotografía oficial de ${nombreCompleto}`}
+              onError={() => setFotoConError(true)}
+              className="h-full w-full object-cover"
+            />
           ) : (
             <div className="flex flex-col items-center justify-center px-3 text-center">
               <div
@@ -312,18 +271,9 @@ export function FotoPersonaUploader({
               )}
             </div>
           )}
-
-          {comprimiendo && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-white/85 backdrop-blur-[1px]">
-              <Loader2 className="h-6 w-6 animate-spin text-emerald-600" />
-              <span className="text-xs font-medium text-slate-700">
-                Optimizando...
-              </span>
-            </div>
-          )}
         </div>
 
-        {/* Controles y métricas */}
+        {/* Controles */}
         <div className="flex-1 space-y-3">
           {errorLocal && (
             <div
@@ -335,161 +285,102 @@ export function FotoPersonaUploader({
             </div>
           )}
 
-          {/* Resumen de compresión y confirmación */}
-          {pendiente ? (
-            <div className="space-y-3 rounded-lg border border-emerald-200 bg-emerald-50/70 p-3 text-xs">
-              <div className="space-y-1">
-                <p className="font-semibold text-emerald-950">
-                  Imagen optimizada lista para subir
-                </p>
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-emerald-900">
-                  <span>
-                    Original:{" "}
-                    <strong className="font-mono">
-                      {formatFileSize(pendiente.result.originalSizeBytes)}
-                    </strong>
-                  </span>
-                  <span>→</span>
-                  <span>
-                    Optimizada:{" "}
-                    <strong className="font-mono text-emerald-700">
-                      {formatFileSize(pendiente.result.compressedSizeBytes)}
-                    </strong>
-                    {porcentajeAhorro > 0 && (
-                      <span className="ml-1 text-[11px] text-emerald-700">
-                        (-{porcentajeAhorro}%)
-                      </span>
-                    )}
-                  </span>
-                </div>
-                <p className="text-[11px] text-emerald-800">
-                  {pendiente.result.width}×{pendiente.result.height} px ·{" "}
-                  {pendiente.result.extension.toUpperCase()}
-                  {pendiente.result.usedFallbackJpeg
-                    ? " (respaldo compatible)"
-                    : " (alta eficiencia)"}
-                </p>
-              </div>
+          {/* Botones de selección: Galería y Cámara */}
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => inputGaleriaRef.current?.click()}
+              disabled={ocupado}
+              className="min-h-11 w-full border-emerald-300 text-emerald-800 hover:bg-emerald-50"
+            >
+              <ImagePlus className="h-4 w-4" />
+              {fotoUrlActual ? "Cambiar foto" : "Elegir foto"}
+            </Button>
 
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => inputCamaraRef.current?.click()}
+              disabled={ocupado}
+              className="min-h-11 w-full"
+            >
+              <Camera className="h-4 w-4" />
+              Tomar foto
+            </Button>
+          </div>
+
+          {/* Eliminación con confirmación en línea */}
+          {fotoUrlActual && !confirmandoEliminar && (
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => setConfirmandoEliminar(true)}
+              disabled={ocupado}
+              className="min-h-11 w-full text-red-600 hover:bg-red-50 hover:text-red-700"
+            >
+              <Trash2 className="h-4 w-4" />
+              Eliminar fotografía
+            </Button>
+          )}
+
+          {fotoUrlActual && confirmandoEliminar && (
+            <div className="space-y-2 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-900">
+              <p className="font-medium">
+                ¿Eliminar la fotografía oficial de este registro?
+              </p>
               <div className="flex flex-col gap-2 sm:flex-row">
                 <Button
                   type="button"
-                  onClick={handleConfirmarSubida}
+                  variant="destructive"
+                  onClick={handleEliminarFoto}
                   disabled={ocupado}
-                  className="min-h-11 flex-1 bg-emerald-600 text-white hover:bg-emerald-700"
+                  className="min-h-11 flex-1"
                 >
-                  {subiendo ? (
+                  {eliminando ? (
                     <>
                       <Loader2 className="h-4 w-4 animate-spin" />
-                      Subiendo...
+                      Eliminando...
                     </>
                   ) : (
                     <>
-                      <Upload className="h-4 w-4" />
-                      Confirmar y subir
+                      <Check className="h-4 w-4" />
+                      Sí, eliminar
                     </>
                   )}
                 </Button>
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={cancelarSeleccion}
+                  onClick={() => setConfirmandoEliminar(false)}
                   disabled={ocupado}
                   className="min-h-11 sm:w-auto"
                 >
-                  <X className="h-4 w-4" />
                   Cancelar
                 </Button>
               </div>
             </div>
-          ) : (
-            <>
-              {/* Botones de selección: Galería y Cámara */}
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => inputGaleriaRef.current?.click()}
-                  disabled={ocupado}
-                  className="min-h-11 w-full border-emerald-300 text-emerald-800 hover:bg-emerald-50"
-                >
-                  <ImagePlus className="h-4 w-4" />
-                  {fotoUrlActual ? "Cambiar foto" : "Elegir foto"}
-                </Button>
-
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => inputCamaraRef.current?.click()}
-                  disabled={ocupado}
-                  className="min-h-11 w-full"
-                >
-                  <Camera className="h-4 w-4" />
-                  Tomar foto
-                </Button>
-              </div>
-
-              {/* Eliminación con confirmación en línea */}
-              {fotoUrlActual && !confirmandoEliminar && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => setConfirmandoEliminar(true)}
-                  disabled={ocupado}
-                  className="min-h-11 w-full text-red-600 hover:bg-red-50 hover:text-red-700"
-                >
-                  <Trash2 className="h-4 w-4" />
-                  Eliminar fotografía
-                </Button>
-              )}
-
-              {fotoUrlActual && confirmandoEliminar && (
-                <div className="space-y-2 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-900">
-                  <p className="font-medium">
-                    ¿Eliminar la fotografía oficial de este registro?
-                  </p>
-                  <div className="flex flex-col gap-2 sm:flex-row">
-                    <Button
-                      type="button"
-                      variant="destructive"
-                      onClick={handleEliminarFoto}
-                      disabled={ocupado}
-                      className="min-h-11 flex-1"
-                    >
-                      {eliminando ? (
-                        <>
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                          Eliminando...
-                        </>
-                      ) : (
-                        <>
-                          <Check className="h-4 w-4" />
-                          Sí, eliminar
-                        </>
-                      )}
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => setConfirmandoEliminar(false)}
-                      disabled={ocupado}
-                      className="min-h-11 sm:w-auto"
-                    >
-                      Cancelar
-                    </Button>
-                  </div>
-                </div>
-              )}
-
-              <p className="text-[11px] leading-relaxed text-slate-500">
-                Formatos JPG, PNG o WebP. Se recorta automáticamente a formato
-                credencial (máx. 600×600 px) y se comprime a &le; 150 KB en tu
-                dispositivo antes de subirla.
-              </p>
-            </>
           )}
+
+          <p className="text-[11px] leading-relaxed text-slate-500">
+            Formatos JPG, PNG o WebP. Podrás encuadrar el rostro en 1:1
+            (600×600 px) y se comprimirá automáticamente a &le; 150 KB en tu
+            dispositivo antes de subirla.
+          </p>
         </div>
       </div>
+
+      {/* Modal interactivo de Encuadre de Credencial (1:1) */}
+      {archivoParaRecortar && (
+        <FotoCropModal
+          file={archivoParaRecortar}
+          nombreCompleto={nombreCompleto}
+          procesando={procesandoSubida}
+          error={errorModal}
+          onCancel={handleCancelarRecorte}
+          onConfirm={handleAplicarRecorteYSubir}
+        />
+      )}
     </div>
   );
 }
