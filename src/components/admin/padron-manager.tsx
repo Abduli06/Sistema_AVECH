@@ -6,6 +6,7 @@ import * as XLSX from "xlsx";
 import {
   AlertTriangle,
   Camera,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Download,
@@ -16,6 +17,7 @@ import {
   Save,
   Search,
   User,
+  UserPlus,
   Users,
   X,
 } from "lucide-react";
@@ -25,6 +27,13 @@ import {
   type LigaOption,
   type PersonaPadronRow,
 } from "@/lib/actions/padron";
+import { registrarPersonaAction } from "@/lib/actions/personas";
+import {
+  curpSchema,
+  extraerFechaNacimientoDesdeCurp,
+  extraerGeneroDesdeCurp,
+  normalizarCurp,
+} from "@/lib/personas/curp";
 import {
   ROLES_CEDULA,
   type GeneroNormalizado,
@@ -69,6 +78,30 @@ interface EditFormState {
   foto_path: string | null;
   foto_url: string | null;
 }
+
+interface CreateFormState {
+  curp: string;
+  nombres: string;
+  apellido_paterno: string;
+  apellido_materno: string;
+  fecha_nacimiento: string;
+  funcion: RolCedula;
+  folio_sired: string;
+  liga_origen_id: string;
+  lugar_residencia: string;
+}
+
+const CREATE_FORM_INICIAL: CreateFormState = {
+  curp: "",
+  nombres: "",
+  apellido_paterno: "",
+  apellido_materno: "",
+  fecha_nacimiento: "",
+  funcion: "JUGADOR",
+  folio_sired: "",
+  liga_origen_id: "",
+  lugar_residencia: "",
+};
 
 function AvatarPersonaMini({
   fotoUrl,
@@ -188,6 +221,15 @@ export function PadronManager({
   const [errorModal, setErrorModal] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
 
+  // Modal de Nueva Persona (con paso posterior inmediato para Fotografía Oficial)
+  const [modalCrearAbierto, setModalCrearAbierto] = useState(false);
+  const [createForm, setCreateForm] =
+    useState<CreateFormState>(CREATE_FORM_INICIAL);
+  const [personaRecienCreada, setPersonaRecienCreada] =
+    useState<PersonaPadronRow | null>(null);
+  const [errorCrearModal, setErrorCrearModal] = useState<string | null>(null);
+  const [creandoPersona, setCreandoPersona] = useState(false);
+
   useEffect(() => {
     setHoyCliente(new Date());
   }, []);
@@ -203,6 +245,19 @@ export function PadronManager({
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [editForm, guardando]);
+
+  useEffect(() => {
+    if (!modalCrearAbierto) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !creandoPersona) {
+        setModalCrearAbierto(false);
+        setPersonaRecienCreada(null);
+        setErrorCrearModal(null);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [modalCrearAbierto, creandoPersona]);
 
   const ligasPorId = useMemo(() => {
     const mapa = new Map<string, LigaOption>();
@@ -372,6 +427,184 @@ export function PadronManager({
     if (guardando) return;
     setEditForm(null);
     setErrorModal(null);
+  };
+
+  const abrirModalCrear = () => {
+    setCreateForm(CREATE_FORM_INICIAL);
+    setPersonaRecienCreada(null);
+    setErrorCrearModal(null);
+    setModalCrearAbierto(true);
+  };
+
+  const cerrarModalCrear = () => {
+    if (creandoPersona) return;
+    setModalCrearAbierto(false);
+    setPersonaRecienCreada(null);
+    setErrorCrearModal(null);
+  };
+
+  const handleCurpCrearChange = (valor: string) => {
+    const normalizada = normalizarCurp(valor);
+    const fechaAuto = extraerFechaNacimientoDesdeCurp(normalizada);
+    setCreateForm((prev) => ({
+      ...prev,
+      curp: normalizada,
+      fecha_nacimiento: fechaAuto ?? prev.fecha_nacimiento,
+    }));
+    if (errorCrearModal) setErrorCrearModal(null);
+  };
+
+  const guardarNuevaPersona = async (
+    event: React.FormEvent<HTMLFormElement>
+  ) => {
+    event.preventDefault();
+
+    const curpValid = curpSchema.safeParse(createForm.curp);
+    if (!curpValid.success) {
+      setErrorCrearModal(
+        curpValid.error.issues[0]?.message ??
+          "Ingresa una CURP válida de 18 caracteres."
+      );
+      return;
+    }
+
+    const nombresLimpio = createForm.nombres.trim();
+    const paternoLimpio = createForm.apellido_paterno.trim();
+    const maternoLimpio = createForm.apellido_materno.trim();
+    const folioLimpio = createForm.folio_sired.trim().toUpperCase();
+    const residenciaLimpia = createForm.lugar_residencia.trim();
+
+    if (!nombresLimpio) {
+      setErrorCrearModal("El nombre es obligatorio.");
+      return;
+    }
+    if (!paternoLimpio) {
+      setErrorCrearModal("El apellido paterno es obligatorio.");
+      return;
+    }
+    if (!createForm.fecha_nacimiento) {
+      setErrorCrearModal("La fecha de nacimiento es obligatoria.");
+      return;
+    }
+    if (folioLimpio.length > 0) {
+      if (folioLimpio.length < 4 || folioLimpio.length > 40) {
+        setErrorCrearModal(
+          "El folio SIRED debe tener entre 4 y 40 caracteres (o dejarse vacío si está pendiente)."
+        );
+        return;
+      }
+      if (!FOLIO_SIRED_REGEX.test(folioLimpio)) {
+        setErrorCrearModal(
+          "El folio SIRED solo puede contener letras, números, guiones y diagonales (sin espacios)."
+        );
+        return;
+      }
+    }
+
+    setCreandoPersona(true);
+    setErrorCrearModal(null);
+
+    try {
+      const res = await registrarPersonaAction({
+        curp: curpValid.data,
+        nombres: nombresLimpio,
+        apellido_paterno: paternoLimpio,
+        apellido_materno: maternoLimpio || null,
+        fecha_nacimiento: createForm.fecha_nacimiento,
+        funcion: createForm.funcion,
+        liga_origen_id: createForm.liga_origen_id || null,
+        lugar_residencia: residenciaLimpia || null,
+        folio_sired: folioLimpio || null,
+      });
+
+      if (!res.ok || !res.data) {
+        const msg = res.error ?? "No se pudo registrar la nueva persona.";
+        setErrorCrearModal(msg);
+        toast.error(msg);
+        return;
+      }
+
+      const creada = res.data;
+      const generoDerivado: GeneroNormalizado =
+        creada.genero ??
+        extraerGeneroDesdeCurp(creada.curp) ??
+        "MASCULINO";
+
+      const nuevaFila: PersonaPadronRow = {
+        id: creada.id,
+        curp: creada.curp,
+        nombres: creada.nombres,
+        apellido_paterno: creada.apellido_paterno,
+        apellido_materno: creada.apellido_materno,
+        fecha_nacimiento: creada.fecha_nacimiento,
+        genero: generoDerivado,
+        funcion: creada.funcion,
+        folio_sired: creada.folio_sired,
+        liga_origen_id: creada.liga_origen_id,
+        liga_nombre:
+          creada.liga_nombre ??
+          (creada.liga_origen_id
+            ? ligasPorId.get(creada.liga_origen_id)?.nombre ?? null
+            : null),
+        liga_origen_texto: creada.liga_origen_texto,
+        lugar_residencia: creada.lugar_residencia,
+        foto_path: creada.foto_path,
+        foto_url: creada.foto_url,
+        equipos: [],
+      };
+
+      setPersonas((prev) =>
+        [nuevaFila, ...prev].sort((a, b) => {
+          const cmpAp = a.apellido_paterno.localeCompare(
+            b.apellido_paterno,
+            "es"
+          );
+          if (cmpAp !== 0) return cmpAp;
+          return a.nombres.localeCompare(b.nombres, "es");
+        })
+      );
+
+      setPersonaRecienCreada(nuevaFila);
+      toast.success(
+        creada.folio_sired
+          ? "Persona registrada en el padrón oficial. Ahora puedes cargar su fotografía."
+          : "Persona registrada como Pendiente SIRED. Ahora puedes cargar su fotografía."
+      );
+      router.refresh();
+    } catch {
+      const msg = "Error de comunicación al registrar la nueva persona.";
+      setErrorCrearModal(msg);
+      toast.error(msg);
+    } finally {
+      setCreandoPersona(false);
+    }
+  };
+
+  const handleFotoPersonaRecienCreada = (payload: FotoActualizadaPayload) => {
+    if (!personaRecienCreada) return;
+    const personaId = personaRecienCreada.id;
+
+    setPersonaRecienCreada((prev) =>
+      prev
+        ? {
+            ...prev,
+            foto_path: payload.foto_path,
+            foto_url: payload.foto_url,
+          }
+        : null
+    );
+
+    setPersonas((prev) =>
+      prev.map((p) =>
+        p.id === personaId
+          ? {
+              ...p,
+              foto_path: payload.foto_path,
+              foto_url: payload.foto_url,
+            }
+          : p
+      )
+    );
   };
 
   const guardarEdicion = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -548,15 +781,25 @@ export function PadronManager({
           </p>
         </div>
 
-        <Button
-          type="button"
-          onClick={exportarExcel}
-          disabled={personasFiltradas.length === 0}
-          className="min-h-11 shrink-0 bg-emerald-600 text-white hover:bg-emerald-700"
-        >
-          <Download className="h-4 w-4" />
-          Exportar a Excel (.xlsx)
-        </Button>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <Button
+            type="button"
+            onClick={abrirModalCrear}
+            className="min-h-11 shrink-0 bg-sky-600 text-white hover:bg-sky-700"
+          >
+            <UserPlus className="h-4 w-4" />
+            Nueva Persona
+          </Button>
+          <Button
+            type="button"
+            onClick={exportarExcel}
+            disabled={personasFiltradas.length === 0}
+            className="min-h-11 shrink-0 bg-emerald-600 text-white hover:bg-emerald-700"
+          >
+            <Download className="h-4 w-4" />
+            Exportar a Excel (.xlsx)
+          </Button>
+        </div>
       </div>
 
       {/* Alertas de carga / migración */}
@@ -1159,6 +1402,343 @@ export function PadronManager({
           )}
         </CardContent>
       </Card>
+
+      {/* Modal de Nueva Persona + Fotografía Oficial */}
+      {modalCrearAbierto && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="modal-crear-persona-titulo"
+        >
+          <div
+            className="fixed inset-0 bg-slate-950/60 backdrop-blur-[1px]"
+            onClick={cerrarModalCrear}
+          />
+          <div className="relative z-10 max-h-[92vh] w-full overflow-y-auto rounded-t-2xl bg-white p-5 shadow-xl sm:max-w-lg sm:rounded-2xl sm:p-6">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-200 pb-3">
+              <div>
+                <h2
+                  id="modal-crear-persona-titulo"
+                  className="text-lg font-bold text-slate-900"
+                >
+                  {personaRecienCreada
+                    ? "Persona Registrada — Fotografía Oficial"
+                    : "Nueva Persona en el Padrón"}
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  {personaRecienCreada
+                    ? `CURP: ${personaRecienCreada.curp}`
+                    : "Alta directa en el padrón maestro SIRED con validación de CURP."}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={cerrarModalCrear}
+                disabled={creandoPersona}
+                aria-label="Cerrar modal de nueva persona"
+                className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {personaRecienCreada ? (
+              <div className="mt-4 space-y-4">
+                <div className="flex items-start gap-2.5 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                  <div>
+                    <p className="font-semibold">
+                      {obtenerNombreCompleto(personaRecienCreada)} se guardó
+                      correctamente.
+                    </p>
+                    <p className="mt-0.5 text-emerald-800">
+                      Puedes capturar o subir su fotografía oficial ahora mismo
+                      (recorte 1:1 y compresión WebP &le; 150 KB) o cerrar y
+                      hacerlo después desde Editar.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+                  <div className="mb-2.5 flex items-center gap-2 text-xs font-semibold text-slate-800">
+                    <Camera className="h-4 w-4 text-emerald-600" />
+                    Fotografía Oficial
+                  </div>
+                  <FotoPersonaUploader
+                    personaId={personaRecienCreada.id}
+                    curp={personaRecienCreada.curp}
+                    nombreCompleto={obtenerNombreCompleto(personaRecienCreada)}
+                    fotoUrlActual={personaRecienCreada.foto_url}
+                    variant="compact"
+                    onFotoActualizada={handleFotoPersonaRecienCreada}
+                  />
+                </div>
+
+                <div className="flex flex-col-reverse gap-2 border-t border-slate-200 pt-4 sm:flex-row sm:justify-between">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={abrirModalCrear}
+                    className="min-h-11"
+                  >
+                    <UserPlus className="h-4 w-4" />
+                    Registrar otra persona
+                  </Button>
+                  <Button
+                    type="button"
+                    onClick={cerrarModalCrear}
+                    className="min-h-11 bg-sky-600 text-white hover:bg-sky-700"
+                  >
+                    Finalizar
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={guardarNuevaPersona} className="mt-4 space-y-4">
+                {errorCrearModal && (
+                  <div
+                    role="alert"
+                    className="rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-xs text-red-800"
+                  >
+                    {errorCrearModal}
+                  </div>
+                )}
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <Label htmlFor="crear-curp">CURP (18 caracteres) *</Label>
+                    <span className="font-mono text-xs text-slate-500">
+                      {createForm.curp.length}/18
+                    </span>
+                  </div>
+                  <Input
+                    id="crear-curp"
+                    value={createForm.curp}
+                    onChange={(e) => handleCurpCrearChange(e.target.value)}
+                    placeholder="EJ. ABCD990101HCSXYZ01"
+                    maxLength={18}
+                    disabled={creandoPersona}
+                    required
+                    className="min-h-11 font-mono uppercase"
+                  />
+                  {createForm.curp.length === 18 &&
+                    extraerGeneroDesdeCurp(createForm.curp) && (
+                      <p className="text-[11px] text-emerald-700">
+                        Género detectado:{" "}
+                        <strong>
+                          {extraerGeneroDesdeCurp(createForm.curp) ===
+                          "FEMENINO"
+                            ? "Femenino"
+                            : "Masculino"}
+                        </strong>
+                        {extraerFechaNacimientoDesdeCurp(createForm.curp)
+                          ? ` · Fecha de nacimiento autocompletada`
+                          : ""}
+                      </p>
+                    )}
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="crear-nombres">Nombre(s) *</Label>
+                  <Input
+                    id="crear-nombres"
+                    value={createForm.nombres}
+                    onChange={(e) =>
+                      setCreateForm((prev) => ({
+                        ...prev,
+                        nombres: e.target.value,
+                      }))
+                    }
+                    placeholder="Ej. MARÍA FERNANDA"
+                    maxLength={120}
+                    disabled={creandoPersona}
+                    required
+                    className="min-h-11 uppercase"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="crear-paterno">Apellido Paterno *</Label>
+                    <Input
+                      id="crear-paterno"
+                      value={createForm.apellido_paterno}
+                      onChange={(e) =>
+                        setCreateForm((prev) => ({
+                          ...prev,
+                          apellido_paterno: e.target.value,
+                        }))
+                      }
+                      placeholder="Ej. LÓPEZ"
+                      maxLength={120}
+                      disabled={creandoPersona}
+                      required
+                      className="min-h-11 uppercase"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="crear-materno">Apellido Materno</Label>
+                    <Input
+                      id="crear-materno"
+                      value={createForm.apellido_materno}
+                      onChange={(e) =>
+                        setCreateForm((prev) => ({
+                          ...prev,
+                          apellido_materno: e.target.value,
+                        }))
+                      }
+                      placeholder="Opcional"
+                      maxLength={120}
+                      disabled={creandoPersona}
+                      className="min-h-11 uppercase"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="crear-fecha-nac">
+                      Fecha de Nacimiento *
+                    </Label>
+                    <Input
+                      id="crear-fecha-nac"
+                      type="date"
+                      value={createForm.fecha_nacimiento}
+                      onChange={(e) =>
+                        setCreateForm((prev) => ({
+                          ...prev,
+                          fecha_nacimiento: e.target.value,
+                        }))
+                      }
+                      disabled={creandoPersona}
+                      required
+                      className="min-h-11"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="crear-funcion">Función *</Label>
+                    <select
+                      id="crear-funcion"
+                      value={createForm.funcion}
+                      onChange={(e) =>
+                        setCreateForm((prev) => ({
+                          ...prev,
+                          funcion: e.target.value as RolCedula,
+                        }))
+                      }
+                      disabled={creandoPersona}
+                      className="flex h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 focus:outline-none"
+                    >
+                      {ROLES_CEDULA.map((rol) => (
+                        <option key={rol} value={rol}>
+                          {ETIQUETAS_FUNCION[rol]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="crear-folio">Folio SIRED</Label>
+                    <Input
+                      id="crear-folio"
+                      value={createForm.folio_sired}
+                      onChange={(e) =>
+                        setCreateForm((prev) => ({
+                          ...prev,
+                          folio_sired: e.target.value.toUpperCase(),
+                        }))
+                      }
+                      placeholder="Vacío = Pendiente"
+                      maxLength={40}
+                      disabled={creandoPersona}
+                      className="min-h-11 font-mono uppercase"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="crear-residencia">
+                      Lugar de Residencia
+                    </Label>
+                    <Input
+                      id="crear-residencia"
+                      value={createForm.lugar_residencia}
+                      onChange={(e) =>
+                        setCreateForm((prev) => ({
+                          ...prev,
+                          lugar_residencia: e.target.value,
+                        }))
+                      }
+                      placeholder="Ej. Tuxtla Gutiérrez"
+                      maxLength={120}
+                      disabled={creandoPersona}
+                      className="min-h-11"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="crear-liga">Liga Asociada (Catálogo)</Label>
+                  <select
+                    id="crear-liga"
+                    value={createForm.liga_origen_id}
+                    onChange={(e) =>
+                      setCreateForm((prev) => ({
+                        ...prev,
+                        liga_origen_id: e.target.value,
+                      }))
+                    }
+                    disabled={creandoPersona}
+                    className="flex h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 focus:outline-none"
+                  >
+                    <option value="">Sin liga vinculada</option>
+                    {ligasCatalogo.map((liga) => (
+                      <option key={liga.id} value={liga.id}>
+                        {liga.nombre}
+                        {liga.municipio ? ` (${liga.municipio})` : ""}
+                        {!liga.activa ? " — Inactiva" : ""}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="flex flex-col-reverse gap-2 border-t border-slate-200 pt-4 sm:flex-row sm:justify-end">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={cerrarModalCrear}
+                    disabled={creandoPersona}
+                    className="min-h-11"
+                  >
+                    Cancelar
+                  </Button>
+                  <Button
+                    type="submit"
+                    disabled={creandoPersona}
+                    className="min-h-11 bg-sky-600 text-white hover:bg-sky-700"
+                  >
+                    {creandoPersona ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        Registrando...
+                      </>
+                    ) : (
+                      <>
+                        <UserPlus className="h-4 w-4" />
+                        Registrar Persona
+                      </>
+                    )}
+                  </Button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Modal de Edición Rápida */}
       {editForm && (

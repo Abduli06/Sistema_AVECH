@@ -1,16 +1,8 @@
 import { Suspense } from "react";
-import Link from "next/link";
 import { connection } from "next/server";
-import {
-  ArrowRight,
-  SearchCheck,
-  ShieldCheck,
-  Trophy,
-  UserPlus,
-  Users,
-} from "lucide-react";
+import { Clock, Shield, ShieldCheck, Trophy } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
-import { requireAuthenticatedActive } from "@/lib/supabase/auth";
+import { requireEntrenador } from "@/lib/supabase/auth";
 import {
   Card,
   CardContent,
@@ -22,20 +14,31 @@ import { Badge } from "@/components/ui/badge";
 
 async function EntrenadorDashboardContent() {
   await connection();
-  const { perfil } = await requireAuthenticatedActive();
+  const { perfil } = await requireEntrenador();
   const supabase = await createClient();
 
-  const [totalPersonasRes, torneosActivosRes] = await Promise.all([
-    supabase.from("personas").select("*", { count: "exact", head: true }),
-    supabase
-      .from("torneos")
-      .select("*", { count: "exact", head: true })
-      .eq("activo", true),
-  ]);
+  const [equiposAprobadosRes, equiposPendientesRes, torneosActivosRes] =
+    await Promise.all([
+      supabase
+        .from("equipos")
+        .select("*", { count: "exact", head: true })
+        .eq("entrenador_id", perfil.id)
+        .eq("estado", "APROBADO"),
+      supabase
+        .from("equipos")
+        .select("*", { count: "exact", head: true })
+        .eq("entrenador_id", perfil.id)
+        .eq("estado", "PENDIENTE_APROBACION"),
+      supabase
+        .from("torneos")
+        .select("*", { count: "exact", head: true })
+        .eq("activo", true),
+    ]);
 
-  const totalPersonas = totalPersonasRes.count ?? 0;
+  const equiposAprobados = equiposAprobadosRes.count ?? 0;
+  const equiposPendientes = equiposPendientesRes.count ?? 0;
   const torneosActivos = torneosActivosRes.count ?? 0;
-  const esAdmin = perfil.rol === "ADMIN";
+  const totalEquipos = equiposAprobados + equiposPendientes;
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
@@ -45,78 +48,86 @@ async function EntrenadorDashboardContent() {
             <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
               Portal Entrenador
             </h1>
-            <Badge variant={esAdmin ? "default" : "success"}>
-              {esAdmin ? "Acceso Administrador" : "Entrenador Activo"}
-            </Badge>
+            <Badge variant="success">Entrenador Activo</Badge>
           </div>
           <p className="mt-1 text-sm text-slate-600">
-            Bienvenido, {perfil.nombre_completo}. Consulta atletas por CURP y
-            registra nuevos integrantes en el padrón oficial A.V.E.CH.
+            Bienvenido, {perfil.nombre_completo}. Administra tus equipos y
+            cédulas oficiales de la asociación A.V.E.CH.
           </p>
         </div>
       </div>
 
-      {/* Tarjeta principal de acción rápida */}
-      <Card className="border-emerald-200 bg-gradient-to-br from-emerald-50/80 via-white to-white">
-        <CardHeader>
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-xs">
-              <SearchCheck className="h-6 w-6" />
+      {/* Estado de equipos asignados */}
+      {totalEquipos === 0 ? (
+        <Card className="border-emerald-200 bg-gradient-to-br from-emerald-50/70 via-white to-white">
+          <CardHeader>
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-xs">
+                <Shield className="h-6 w-6" />
+              </div>
+              <Badge variant="secondary">Sin equipos asignados</Badge>
             </div>
-            <Badge variant="success">Padrón SIRED</Badge>
-          </div>
-          <CardTitle className="pt-2 text-xl text-slate-900">
-            Buscar o Registrar Persona por CURP
-          </CardTitle>
-          <CardDescription className="text-sm text-slate-600">
-            Verifica instantáneamente si un jugador o integrante del cuerpo
-            técnico ya existe en el padrón oficial. Si aún no está registrado,
-            podrás darlo de alta con estatus <strong>Pendiente SIRED</strong>.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3 sm:flex-row">
-          <Link
-            href="/entrenador/personas"
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-emerald-700"
-          >
-            <UserPlus className="h-4 w-4" />
-            <span>Ir a Buscar / Registrar Persona</span>
-            <ArrowRight className="h-4 w-4" />
-          </Link>
+            <CardTitle className="pt-2 text-xl text-slate-900">
+              Aún no tienes equipos asignados
+            </CardTitle>
+            <CardDescription className="text-sm leading-relaxed text-slate-600">
+              Por privacidad del padrón oficial, la verificación de atletas por
+              CURP exacta (18 caracteres), el alta de nuevos integrantes y la
+              gestión de fotografías se habilitan directamente dentro de las
+              cédulas de tus equipos aprobados.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="rounded-lg border border-slate-200 bg-slate-50/80 p-3.5 text-xs leading-relaxed text-slate-600">
+              Próximamente en este portal podrás solicitar el registro de tus
+              equipos para torneos activos y armar tus cédulas oficiales en
+              línea.
+            </div>
+          </CardContent>
+        </Card>
+      ) : (
+        <Card className="border-emerald-200 bg-gradient-to-br from-emerald-50/70 via-white to-white">
+          <CardHeader>
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-xs">
+                <ShieldCheck className="h-6 w-6" />
+              </div>
+              <Badge variant="success">
+                {equiposAprobados} aprobado(s)
+              </Badge>
+            </div>
+            <CardTitle className="pt-2 text-xl text-slate-900">
+              Tus equipos en A.V.E.CH.
+            </CardTitle>
+            <CardDescription className="text-sm leading-relaxed text-slate-600">
+              Cuentas con {equiposAprobados} equipo(s) aprobado(s) y{" "}
+              {equiposPendientes} solicitud(es) en revisión por la directiva.
+            </CardDescription>
+          </CardHeader>
+        </Card>
+      )}
 
-          {esAdmin && (
-            <Link
-              href="/admin/padron"
-              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"
-            >
-              <ShieldCheck className="h-4 w-4 text-sky-600" />
-              <span>Abrir Padrón General (Admin)</span>
-            </Link>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Indicadores rápidos */}
+      {/* Indicadores operativos propios */}
       <section
         aria-label="Resumen operativo"
-        className="grid grid-cols-1 gap-4 sm:grid-cols-2"
+        className="grid grid-cols-1 gap-4 sm:grid-cols-3"
       >
         <Card>
           <CardHeader className="pb-3">
             <div className="flex items-center justify-between">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-sky-100 text-sky-700">
-                <Users className="h-5 w-5" />
+              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700">
+                <ShieldCheck className="h-5 w-5" />
               </div>
-              <Badge variant="secondary">Consulta global</Badge>
+              <Badge variant="success">Habilitados</Badge>
             </div>
             <CardTitle className="pt-3 text-base font-medium text-slate-700">
-              Personas en padrón maestro
+              Equipos aprobados
             </CardTitle>
             <div className="text-3xl font-bold tracking-tight text-slate-900">
-              {totalPersonas.toLocaleString("es-MX")}
+              {equiposAprobados.toLocaleString("es-MX")}
             </div>
             <CardDescription className="text-xs">
-              Atletas y cuerpo técnico registrados con CURP única en A.V.E.CH.
+              Equipos autorizados por la directiva para armar cédula.
             </CardDescription>
           </CardHeader>
         </Card>
@@ -124,10 +135,32 @@ async function EntrenadorDashboardContent() {
         <Card>
           <CardHeader className="pb-3">
             <div className="flex items-center justify-between">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700">
+              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
+                <Clock className="h-5 w-5" />
+              </div>
+              <Badge variant={equiposPendientes > 0 ? "warning" : "secondary"}>
+                {equiposPendientes > 0 ? "En revisión" : "Sin pendientes"}
+              </Badge>
+            </div>
+            <CardTitle className="pt-3 text-base font-medium text-slate-700">
+              Solicitudes pendientes
+            </CardTitle>
+            <div className="text-3xl font-bold tracking-tight text-slate-900">
+              {equiposPendientes.toLocaleString("es-MX")}
+            </div>
+            <CardDescription className="text-xs">
+              Equipos en espera de aprobación del Administrador.
+            </CardDescription>
+          </CardHeader>
+        </Card>
+
+        <Card>
+          <CardHeader className="pb-3">
+            <div className="flex items-center justify-between">
+              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-sky-100 text-sky-700">
                 <Trophy className="h-5 w-5" />
               </div>
-              <Badge variant="success">Temporada</Badge>
+              <Badge variant="default">Temporada</Badge>
             </div>
             <CardTitle className="pt-3 text-base font-medium text-slate-700">
               Torneos activos
@@ -152,8 +185,9 @@ function EntrenadorDashboardSkeleton() {
         <div className="h-8 w-56 animate-pulse rounded-md bg-slate-200" />
         <div className="h-4 w-80 max-w-full animate-pulse rounded-md bg-slate-200" />
       </div>
-      <div className="h-48 animate-pulse rounded-xl border border-slate-200 bg-white" />
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div className="h-44 animate-pulse rounded-xl border border-slate-200 bg-white" />
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="h-40 animate-pulse rounded-xl border border-slate-200 bg-white" />
         <div className="h-40 animate-pulse rounded-xl border border-slate-200 bg-white" />
         <div className="h-40 animate-pulse rounded-xl border border-slate-200 bg-white" />
       </div>

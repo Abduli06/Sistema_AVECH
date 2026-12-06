@@ -4,12 +4,9 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  ArrowLeftRight,
   LayoutDashboard,
   LogOut,
   Menu,
-  SearchCheck,
-  ShieldCheck,
   UserCheck,
   X,
 } from "lucide-react";
@@ -27,11 +24,6 @@ interface NavItem {
 
 const ENTRENADOR_NAV_ITEMS: NavItem[] = [
   { label: "Inicio", href: "/entrenador", icon: LayoutDashboard },
-  {
-    label: "Buscar / Registrar Persona",
-    href: "/entrenador/personas",
-    icon: SearchCheck,
-  },
 ];
 
 interface EntrenadorShellProps {
@@ -42,8 +34,6 @@ interface EntrenadorShellProps {
 export function EntrenadorShell({ perfil, children }: EntrenadorShellProps) {
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-
-  const esAdmin = perfil.rol === "ADMIN";
 
   useEffect(() => {
     if (!mobileMenuOpen) return;
@@ -124,36 +114,16 @@ export function EntrenadorShell({ perfil, children }: EntrenadorShellProps) {
             </Link>
           );
         })}
-
-        {esAdmin && (
-          <div className="pt-3 mt-3 border-t border-slate-800">
-            <Link
-              href="/admin"
-              onClick={onNavigate}
-              className="flex min-h-11 items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-sky-300 transition-colors hover:bg-slate-800 hover:text-sky-200"
-            >
-              <ArrowLeftRight className="h-5 w-5 shrink-0 text-sky-400" />
-              <span>Volver al Panel Admin</span>
-            </Link>
-          </div>
-        )}
       </nav>
 
-      <div className="border-t border-slate-800 p-4 space-y-3">
+      <div className="space-y-3 border-t border-slate-800 p-4">
         <div className="rounded-lg bg-slate-800/70 p-3">
           <div className="flex items-center justify-between gap-2">
             <p className="truncate text-sm font-semibold text-white">
               {perfil.nombre_completo}
             </p>
-            <Badge
-              className={cn(
-                "shrink-0",
-                esAdmin
-                  ? "bg-sky-500/20 text-sky-200"
-                  : "bg-emerald-500/20 text-emerald-200"
-              )}
-            >
-              {perfil.rol}
+            <Badge className="shrink-0 bg-emerald-500/20 text-emerald-200">
+              ENTRENADOR
             </Badge>
           </div>
           <p className="mt-0.5 truncate text-xs text-slate-400">
@@ -200,18 +170,7 @@ export function EntrenadorShell({ perfil, children }: EntrenadorShellProps) {
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          {esAdmin && (
-            <Link
-              href="/admin"
-              className="inline-flex h-11 items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-3 text-xs font-semibold text-sky-700 hover:bg-sky-100"
-            >
-              <ShieldCheck className="h-4 w-4" />
-              <span>Admin</span>
-            </Link>
-          )}
-          <Badge variant={esAdmin ? "default" : "success"}>{perfil.rol}</Badge>
-        </div>
+        <Badge variant="success">ENTRENADOR</Badge>
       </header>
 
       {/* Drawer / Sheet móvil */}

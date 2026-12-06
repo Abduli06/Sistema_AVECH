@@ -1,13 +1,13 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { connection } from "next/server";
-import { requireAuthenticatedActive } from "@/lib/supabase/auth";
+import { requireEntrenador } from "@/lib/supabase/auth";
 import { EntrenadorShell } from "@/components/entrenador/entrenador-shell";
 
 export const metadata: Metadata = {
   title: "Portal Entrenador | Sistema A.V.E.CH.",
   description:
-    "Consulta y alta de atletas y cuerpo técnico en el padrón oficial SIRED de A.V.E.CH.",
+    "Gestión de equipos, solicitudes y cédulas oficiales del sistema A.V.E.CH.",
 };
 
 async function ProtectedEntrenadorShell({
@@ -16,7 +16,7 @@ async function ProtectedEntrenadorShell({
   children: React.ReactNode;
 }) {
   await connection();
-  const { perfil } = await requireAuthenticatedActive();
+  const { perfil } = await requireEntrenador();
 
   return <EntrenadorShell perfil={perfil}>{children}</EntrenadorShell>;
 }

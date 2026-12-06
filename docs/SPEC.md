@@ -21,7 +21,9 @@ El sistema garantiza integridad de datos mediante validación por **CURP**, cont
 
 ## 2. Roles de Usuario y Matriz de Permisos
 
-### 2.1. Administrador (Directiva / Tesorería de la Asociación)
+El sistema opera con **separación estricta de portales**: el Administrador trabaja exclusivamente en `/admin/*` y el Entrenador opera exclusivamente en `/entrenador/*` (sin cruces de navegación ni acceso compartido de pantallas entre portales).
+
+### 2.1. Administrador (Directiva / Tesorería de la Asociación — `/admin/*`)
 * Control total (CRUD) sobre catálogos: **Ligas**, **Clubes**, **Campeonatos/Torneos** y **Categorías/Ramas**.
 * Gestión de cuentas de usuarios/entrenadores (activar, suspender, restablecer acceso).
 * Edición sin restricciones de cualquier registro del padrón de atletas y cuerpo técnico (incluyendo corrección de CURP, nombres, fechas de nacimiento y folios SIRED).
@@ -30,28 +32,32 @@ El sistema garantiza integridad de datos mediante validación por **CURP**, cont
 * **Control de Cierre de Torneo:** Interruptor global por torneo (`Abierto` / `Cerrado`) para habilitar o congelar modificaciones en las cédulas inscritas.
 * **Control de Obligatoriedad SIRED por Torneo (`requiere_sired`):** Interruptor por torneo (activo por defecto) para distinguir torneos federados (donde el folio SIRED es obligatorio en cédula) de torneos promocionales/abiertos (donde se permite generar cédula sin folio SIRED).
 * Importación masiva inicial desde el padrón histórico (`Sired general abdul 2026.xlsx`).
-* **Padrón General (`/admin/padron`):** Consulta auditada tipo tabla de todo `public.personas` con cruce de lectura hacia `public.ligas` y `public.equipo_miembros` (`public.equipos`), edición rápida de datos maestros y exportación filtrada a `.xlsx`.
+* **Padrón General (`/admin/padron`):** Centro único de administración sobre `public.personas` con cruce de lectura hacia `public.ligas` y `public.cedula_integrantes` (`public.equipos`), alta directa de **Nueva Persona**, edición rápida de datos maestros, gestión de **Fotografía Oficial** (recorte interactivo 1:1 + compresión WebP `<= 150 KB`), búsqueda libre por nombre/CURP/folio y exportación filtrada a `.xlsx`.
 
-### 2.2. Entrenador / Delegado (Usuario operativo)
-* Registro autónomo de cuenta (nombre completo, correo, teléfono, contraseña) y acceso inmediato a los equipos que ya tenga asignados o aprobados.
+### 2.2. Entrenador / Delegado (Usuario operativo — `/entrenador/*`)
+* Registro autónomo de cuenta (nombre completo, correo, teléfono, contraseña) y acceso exclusivo a sus equipos asignados o aprobados. Si un entrenador no cuenta aún con equipos asignados, no tiene acceso a consultar ni explorar el padrón general.
 * **Solicitud de Equipo Nuevo:** Puede solicitar el alta de un equipo para un torneo activo; el equipo permanece en estado `PENDIENTE_APROBACION` hasta que el Administrador lo habilite.
 * **Gestión de Cédula (CRUD limitado a sus equipos aprobados y en torneos abiertos):**
-  * Buscar atletas/oficiales por CURP para incorporarlos a su cédula.
-  * Dar de alta atletas nuevos que no existan aún en el padrón.
-  * Actualizar fotografía y asignar número de playera (dorsal) y rol en cancha.
+  * Incorporación ágil de atletas/oficiales mediante verificación por **CURP exacta de 18 caracteres** directamente dentro del armado de su cédula (respetando candados de doble participación y límite `max_refuerzos`).
+  * Dar de alta atletas nuevos que no existan aún en el padrón (`folio_sired = NULL` -> `PENDIENTE_SIRED`).
+  * Actualizar fotografía oficial (únicamente para integrantes inscritos en alguno de sus equipos) y asignar número de playera (dorsal) y rol en cancha.
 * **Generación de Documentos:** Descargar e imprimir la **Cédula Oficial** (2 páginas) y el **Roster Oficial** de sus equipos habilitados.
 
 ---
 
 ## 3. Reglas de Negocio Críticas
 
-### 3.1. Unicidad y Gobernanza del Padrón (CURP y SIRED)
+### 3.1. Unicidad, Gobernanza y Privacidad del Padrón — Modelo A (CURP y SIRED)
 1. **Llave única natural:** La `CURP` (18 caracteres alfanuméricos en mayúsculas, validada por expresión regular oficial) identifica de forma única a cada persona en el sistema. No se permiten registros duplicados.
-2. **Protección de datos oficiales (Solo lectura para Entrenadores):**
-   * Si al capturar una CURP la persona **ya existe** en el padrón, el sistema autocompleta sus datos (`Nombre(s)`, `Apellido Paterno`, `Apellido Materno`, `Fecha de Nacimiento`, `Folio SIRED`, `Lugar de Residencia`).
-   * Para el **Entrenador**, todos estos campos son **estrictamente de solo lectura**; únicamente tiene permiso para actualizar la fotografía del atleta y asignarlo a su cédula con un número de playera.
+2. **Privacidad del Padrón (Modelo A):**
+   * **Sin buscador abierto para Entrenadores:** La exploración del directorio general y la búsqueda libre por nombre están restringidas estrictamente al rol `ADMIN` en servidor.
+   * **Incorporación ágil por CURP exacta:** Dentro del armado de cédulas de sus equipos aprobados (respetando doble participación y `max_refuerzos`), el `ENTRENADOR` únicamente puede verificar personas mediante una **CURP exacta de 18 caracteres** normalizada a mayúsculas.
+   * **Permiso de fotografía vinculado al equipo:** Las Server Actions de subida/eliminación de fotografía exigen en servidor que, para rol `ENTRENADOR`, el `persona_id` esté inscrito en al menos un equipo donde `equipos.entrenador_id = auth.uid()` (vía `cedula_integrantes`). El `ADMIN` conserva permiso completo desde `/admin/padron`.
+3. **Protección de datos oficiales (Solo lectura para Entrenadores):**
+   * Si al capturar una CURP exacta la persona **ya existe** en el padrón, el sistema autocompleta sus datos (`Nombre(s)`, `Apellido Paterno`, `Apellido Materno`, `Fecha de Nacimiento`, `Folio SIRED`, `Lugar de Residencia`).
+   * Para el **Entrenador**, todos estos campos son **estrictamente de solo lectura**; únicamente puede incorporar a la persona a su cédula con número de playera/rol y, una vez inscrita en alguno de sus equipos, actualizar su fotografía oficial.
    * Solo el **Administrador** puede modificar datos biográficos o corregir una CURP capturada con error.
-3. **Flujo para Atletas sin SIRED:**
+4. **Flujo para Atletas sin SIRED:**
    * Si un entrenador registra a un integrante nuevo que aún no cuenta con credencial SIRED, el sistema permite guardarlo con `folio_sired = NULL` y estado `PENDIENTE_SIRED`.
    * El atleta queda visible automáticamente en el módulo **"Pendientes de SIRED"** del Administrador/Tesorero para su posterior captura y seguimiento de pago.
 

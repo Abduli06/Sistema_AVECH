@@ -318,13 +318,22 @@ export async function buscarPersonaPorCurpAction(
 }
 
 /**
- * Búsqueda secundaria por nombre o apellidos para evitar registros duplicados.
+ * Búsqueda libre por nombre o apellidos.
+ * Restringida estrictamente a rol ADMIN en servidor (Modelo A de Privacidad).
  */
 export async function buscarPersonasPorNombreAction(
   terminoInput: string
 ): Promise<ActionResult<PersonaFicha[]>> {
   const auth = await validarUsuarioActivo();
   if (!auth.ok) return { ok: false, error: auth.error };
+
+  if (auth.perfil.rol !== "ADMIN") {
+    return {
+      ok: false,
+      error:
+        "Acceso denegado. La búsqueda libre por nombre está restringida al Administrador; consulta mediante CURP exacta de 18 caracteres.",
+    };
+  }
 
   const parsed = buscarNombreSchema.safeParse(terminoInput);
   if (!parsed.success) {
@@ -422,7 +431,6 @@ export async function registrarPersonaAction(
     return { ok: false, error: traducirErrorPersona(error ?? {}) };
   }
 
-  revalidatePath("/entrenador/personas");
   revalidatePath("/entrenador");
   revalidatePath("/admin/padron");
   revalidatePath("/admin/sired-pendientes");
@@ -489,7 +497,6 @@ export async function actualizarPersonaAdminAction(
     return { ok: false, error: traducirErrorPersona(error ?? {}) };
   }
 
-  revalidatePath("/entrenador/personas");
   revalidatePath("/admin/padron");
   revalidatePath("/admin/sired-pendientes");
   revalidatePath("/admin");
@@ -531,8 +538,49 @@ function traducirErrorStorage(error: { message?: string; statusCode?: string | n
 }
 
 /**
+ * Valida en servidor si el usuario activo puede gestionar la fotografía oficial de una persona.
+ * - ADMIN: permiso completo sobre todo el padrón.
+ * - ENTRENADOR: únicamente si la persona está inscrita en al menos un equipo suyo (vía cedula_integrantes).
+ */
+async function validarPermisoFotoPersona(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  auth: { userId: string; perfil: PerfilUsuario },
+  personaId: string
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (auth.perfil.rol === "ADMIN") {
+    return { ok: true };
+  }
+
+  const { data: vinculos, error } = await supabase
+    .from("cedula_integrantes")
+    .select("id, equipos!inner(id, entrenador_id)")
+    .eq("persona_id", personaId)
+    .eq("equipos.entrenador_id", auth.userId)
+    .limit(1);
+
+  if (error) {
+    return {
+      ok: false,
+      error:
+        "No se pudo verificar la pertenencia del atleta a tus equipos. Intenta nuevamente.",
+    };
+  }
+
+  if (!vinculos || vinculos.length === 0) {
+    return {
+      ok: false,
+      error:
+        "No tienes permiso para modificar la fotografía de esta persona. Solo puedes gestionar fotos de integrantes inscritos en tus equipos.",
+    };
+  }
+
+  return { ok: true };
+}
+
+/**
  * Sube o reemplaza la fotografía oficial de una persona en el bucket `fotos-atletas`
- * y actualiza `public.personas.foto_path`. Permitido para ADMIN y ENTRENADOR activos.
+ * y actualiza `public.personas.foto_path`.
+ * ADMIN tiene permiso completo; ENTRENADOR solo sobre personas inscritas en sus equipos.
  */
 export async function subirFotoPersonaAction(
   formData: FormData
@@ -579,6 +627,11 @@ export async function subirFotoPersonaAction(
 
   const personaId = parsedId.data;
   const supabase = await createClient();
+
+  const permisoFoto = await validarPermisoFotoPersona(supabase, auth, personaId);
+  if (!permisoFoto.ok) {
+    return { ok: false, error: permisoFoto.error };
+  }
 
   const { data: personaActual, error: fetchError } = await supabase
     .from("personas")
@@ -640,7 +693,6 @@ export async function subirFotoPersonaAction(
     .from(BUCKET_FOTOS)
     .getPublicUrl(storagePath);
 
-  revalidatePath("/entrenador/personas");
   revalidatePath("/entrenador");
   revalidatePath("/admin/padron");
   revalidatePath("/admin/sired-pendientes");
@@ -657,7 +709,7 @@ export async function subirFotoPersonaAction(
 
 /**
  * Elimina la fotografía oficial de una persona en Storage y limpia `foto_path = NULL`.
- * Permitido para ADMIN y ENTRENADOR activos.
+ * ADMIN tiene permiso completo; ENTRENADOR solo sobre personas inscritas en sus equipos.
  */
 export async function eliminarFotoPersonaAction(
   personaIdInput: string
@@ -675,6 +727,11 @@ export async function eliminarFotoPersonaAction(
 
   const personaId = parsedId.data;
   const supabase = await createClient();
+
+  const permisoFoto = await validarPermisoFotoPersona(supabase, auth, personaId);
+  if (!permisoFoto.ok) {
+    return { ok: false, error: permisoFoto.error };
+  }
 
   const { data: personaActual, error: fetchError } = await supabase
     .from("personas")
@@ -715,7 +772,6 @@ export async function eliminarFotoPersonaAction(
     return { ok: false, error: traducirErrorPersona(updateError) };
   }
 
-  revalidatePath("/entrenador/personas");
   revalidatePath("/entrenador");
   revalidatePath("/admin/padron");
   revalidatePath("/admin/sired-pendientes");

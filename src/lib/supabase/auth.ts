@@ -78,6 +78,35 @@ export async function requireAdmin(): Promise<{
 }
 
 /**
+ * Exige sesión activa con rol ENTRENADOR y estado ACTIVO.
+ * Redirige automáticamente a /admin si es ADMIN, o a /login si no cumple.
+ */
+export async function requireEntrenador(): Promise<{
+  user: User;
+  perfil: PerfilUsuario;
+}> {
+  const { user, perfil } = await getCurrentUserProfile();
+
+  if (!user) {
+    redirect("/login");
+  }
+
+  if (!perfil || perfil.estado === "SUSPENDIDO") {
+    redirect("/login?error=cuenta_suspendida");
+  }
+
+  if (perfil.rol === "ADMIN") {
+    redirect("/admin");
+  }
+
+  if (perfil.rol !== "ENTRENADOR") {
+    redirect("/login");
+  }
+
+  return { user, perfil };
+}
+
+/**
  * Exige sesión activa con estado ACTIVO para usuarios ENTRENADOR o ADMIN.
  * Redirige automáticamente si no hay sesión o la cuenta está suspendida.
  */

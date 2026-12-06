@@ -126,14 +126,22 @@ export async function updateSession(request: NextRequest) {
       return redirectWithCookies(targetUrl, supabaseResponse);
     }
 
-    // Protección de /entrenador/* (acceso compartido para ENTRENADOR y ADMIN activos)
-    if (
-      isEntrenadorRoute &&
-      perfil.rol !== "ENTRENADOR" &&
-      perfil.rol !== "ADMIN"
-    ) {
+    // Redirección estricta de la ruta retirada /entrenador/personas (Modelo A)
+    const isEntrenadorPersonasRoute =
+      pathname === "/entrenador/personas" ||
+      pathname.startsWith("/entrenador/personas/");
+    if (isEntrenadorPersonasRoute) {
       const targetUrl = request.nextUrl.clone();
-      targetUrl.pathname = "/login";
+      targetUrl.pathname =
+        perfil.rol === "ADMIN" ? "/admin/padron" : "/entrenador";
+      targetUrl.search = "";
+      return redirectWithCookies(targetUrl, supabaseResponse);
+    }
+
+    // Protección estricta de /entrenador/* (exclusivo para ENTRENADOR activo)
+    if (isEntrenadorRoute && perfil.rol !== "ENTRENADOR") {
+      const targetUrl = request.nextUrl.clone();
+      targetUrl.pathname = perfil.rol === "ADMIN" ? "/admin" : "/login";
       targetUrl.search = "";
       return redirectWithCookies(targetUrl, supabaseResponse);
     }
