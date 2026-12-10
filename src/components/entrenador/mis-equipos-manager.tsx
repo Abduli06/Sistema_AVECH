@@ -476,7 +476,9 @@ export function MisEquiposManager({
                           className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-700"
                         >
                           <ClipboardList className="h-4 w-4" />
-                          Armar Cédula
+                          {equipo.torneo?.edicion_abierta === false
+                            ? "Ver Cédula"
+                            : "Armar Cédula"}
                         </Link>
                       ) : (
                         <div className="flex min-h-11 items-center justify-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-medium text-slate-500">
@@ -588,7 +590,9 @@ export function MisEquiposManager({
                               className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-emerald-700"
                             >
                               <ClipboardList className="h-4 w-4" />
-                              Armar Cédula
+                              {equipo.torneo?.edicion_abierta === false
+                                ? "Ver Cédula"
+                                : "Armar Cédula"}
                             </Link>
                           ) : (
                             <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-500">

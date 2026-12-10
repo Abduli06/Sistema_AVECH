@@ -70,6 +70,15 @@ export interface BuscadorCurpFichaProps {
   onPersonaRegistrada?: (persona: PersonaFicha) => void;
   /** Acción adicional opcional en el encabezado de la ficha (ej. "Agregar a Cédula" en Sprint 3.2). */
   renderAccionFicha?: (persona: PersonaFicha) => React.ReactNode;
+  /** Sección inferior opcional dentro de la ficha en modo lectura (ej. formulario de rol y dorsal en Sprint 3.2). */
+  renderSeccionInferiorFicha?: (persona: PersonaFicha) => React.ReactNode;
+  /** Callback invocado cuando cambia la fotografía oficial de la persona en la ficha activa. */
+  onFotoPersonaActualizada?: (
+    personaId: string,
+    payload: FotoActualizadaPayload
+  ) => void;
+  /** Callback invocado cuando cambia la persona visible en la ficha (null si vuelve al buscador o alta nueva). */
+  onVistaChange?: (persona: PersonaFicha | null) => void;
 }
 
 type ModoVista =
@@ -151,6 +160,9 @@ export function BuscadorCurpFicha({
   onPersonaEncontrada,
   onPersonaRegistrada,
   renderAccionFicha,
+  renderSeccionInferiorFicha,
+  onFotoPersonaActualizada,
+  onVistaChange,
 }: BuscadorCurpFichaProps) {
   const esAdmin = rolUsuario === "ADMIN";
   const puedeBuscarNombre = esAdmin && permitirBusquedaNombre;
@@ -205,6 +217,7 @@ export function BuscadorCurpFicha({
       setErrorCurp(null);
       setEditandoAdmin(false);
       setVista({ tipo: "ficha", persona });
+      onVistaChange?.(persona);
       setFormState({
         curp: persona.curp,
         nombres: persona.nombres,
@@ -223,7 +236,7 @@ export function BuscadorCurpFicha({
         enfocarPanelFicha();
       }
     },
-    [enfocarPanelFicha, syncUrl]
+    [enfocarPanelFicha, onVistaChange, syncUrl]
   );
 
   const ejecutarConsultaCurp = useCallback(
@@ -268,6 +281,7 @@ export function BuscadorCurpFicha({
             fechaSugerida: res.data.fecha_nacimiento_sugerida,
             generoSugerido: res.data.genero_sugerido,
           });
+          onVistaChange?.(null);
           setFormState({
             curp: res.data.curp,
             nombres: "",
@@ -291,7 +305,7 @@ export function BuscadorCurpFicha({
         }
       });
     },
-    [cargarFichaEnEstado, enfocarPanelFicha, onPersonaEncontrada, syncUrl]
+    [cargarFichaEnEstado, enfocarPanelFicha, onPersonaEncontrada, onVistaChange, syncUrl]
   );
 
   useEffect(() => {
@@ -392,6 +406,7 @@ export function BuscadorCurpFicha({
   const handleVolverAlBuscador = () => {
     setEditandoAdmin(false);
     setVista({ tipo: "inicial" });
+    onVistaChange?.(null);
     if (syncUrl) {
       syncCurpQueryParam(null);
     }
@@ -405,6 +420,7 @@ export function BuscadorCurpFicha({
     setErrorCurp(null);
     setEditandoAdmin(false);
     setVista({ tipo: "inicial" });
+    onVistaChange?.(null);
     setFormState(FORM_VACIO);
     if (syncUrl) {
       syncCurpQueryParam(null);
@@ -429,6 +445,7 @@ export function BuscadorCurpFicha({
 
     if (vista.tipo === "ficha") {
       const personaId = vista.persona.id;
+      onFotoPersonaActualizada?.(personaId, payload);
       setResultadosNombre((prev) =>
         prev.map((item) =>
           item.id === personaId
@@ -803,6 +820,7 @@ export function BuscadorCurpFicha({
 
                 <CardContent className="pt-5">
                   {!editandoAdmin ? (
+                    <>
                     <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                       <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
                         <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">
@@ -901,6 +919,12 @@ export function BuscadorCurpFicha({
                         </dd>
                       </div>
                     </dl>
+                    {renderSeccionInferiorFicha && (
+                      <div className="mt-5 border-t border-slate-200 pt-5">
+                        {renderSeccionInferiorFicha(vista.persona)}
+                      </div>
+                    )}
+                    </>
                   ) : (
                     /* Formulario de edición exclusiva para ADMIN */
                     <form
