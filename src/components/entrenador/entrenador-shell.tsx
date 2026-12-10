@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Shield,
   UserCheck,
   X,
 } from "lucide-react";
@@ -24,6 +25,7 @@ interface NavItem {
 
 const ENTRENADOR_NAV_ITEMS: NavItem[] = [
   { label: "Inicio", href: "/entrenador", icon: LayoutDashboard },
+  { label: "Mis Equipos", href: "/entrenador/equipos", icon: Shield },
 ];
 
 interface EntrenadorShellProps {

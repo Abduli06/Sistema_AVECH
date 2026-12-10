@@ -1,6 +1,7 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import { connection } from "next/server";
-import { Clock, Shield, ShieldCheck, Trophy } from "lucide-react";
+import { ArrowRight, Clock, Shield, ShieldCheck, Trophy } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireEntrenador } from "@/lib/supabase/auth";
 import {
@@ -77,12 +78,18 @@ async function EntrenadorDashboardContent() {
               cédulas de tus equipos aprobados.
             </CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="space-y-4">
             <div className="rounded-lg border border-slate-200 bg-slate-50/80 p-3.5 text-xs leading-relaxed text-slate-600">
-              Próximamente en este portal podrás solicitar el registro de tus
-              equipos para torneos activos y armar tus cédulas oficiales en
-              línea.
+              Solicita el registro de tus equipos para los torneos abiertos y,
+              una vez aprobados por la directiva, arma tus cédulas oficiales.
             </div>
+            <Link
+              href="/entrenador/equipos"
+              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 sm:w-auto"
+            >
+              <span>Ir a Mis Equipos y Solicitar Alta</span>
+              <ArrowRight className="h-4 w-4" />
+            </Link>
           </CardContent>
         </Card>
       ) : (
@@ -104,6 +111,15 @@ async function EntrenadorDashboardContent() {
               {equiposPendientes} solicitud(es) en revisión por la directiva.
             </CardDescription>
           </CardHeader>
+          <CardContent>
+            <Link
+              href="/entrenador/equipos"
+              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 sm:w-auto"
+            >
+              <span>Administrar Mis Equipos</span>
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+          </CardContent>
         </Card>
       )}
 
