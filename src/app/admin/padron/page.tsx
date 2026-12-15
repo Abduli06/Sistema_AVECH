@@ -14,6 +14,7 @@ import type {
   PersonaPadronRow,
 } from "@/lib/actions/padron";
 import { PadronManager } from "@/components/admin/padron-manager";
+import { compararPersonasPadron } from "@/lib/padron/ordenamiento";
 
 export const metadata: Metadata = {
   title: "Padrón General SIRED | Panel Administrador A.V.E.CH.",
@@ -283,6 +284,8 @@ async function PadronContent() {
       };
     }
   );
+
+  personasIniciales.sort(compararPersonasPadron);
 
   return (
     <PadronManager

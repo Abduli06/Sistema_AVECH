@@ -54,6 +54,7 @@ import {
   FotoPersonaUploader,
   type FotoActualizadaPayload,
 } from "@/components/personas/foto-persona-uploader";
+import { compararPersonasPadron } from "@/lib/padron/ordenamiento";
 
 interface PadronManagerProps {
   personasIniciales: PersonaPadronRow[];
@@ -342,7 +343,7 @@ export function PadronManager({
         curpNorm.includes(q) ||
         folioNorm.includes(q)
       );
-    });
+    }).sort(compararPersonasPadron);
   }, [
     personas,
     busqueda,
@@ -554,14 +555,7 @@ export function PadronManager({
       };
 
       setPersonas((prev) =>
-        [nuevaFila, ...prev].sort((a, b) => {
-          const cmpAp = a.apellido_paterno.localeCompare(
-            b.apellido_paterno,
-            "es"
-          );
-          if (cmpAp !== 0) return cmpAp;
-          return a.nombres.localeCompare(b.nombres, "es");
-        })
+        [nuevaFila, ...prev].sort(compararPersonasPadron)
       );
 
       setPersonaRecienCreada(nuevaFila);

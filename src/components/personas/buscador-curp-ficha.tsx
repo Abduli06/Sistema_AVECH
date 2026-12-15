@@ -528,14 +528,14 @@ export function BuscadorCurpFicha({
         <div
           className={
             vistaActiva
-              ? "hidden lg:sticky lg:top-6 lg:col-span-5 lg:block xl:col-span-4"
-              : "lg:sticky lg:top-6 lg:col-span-5 xl:col-span-4"
+              ? "hidden min-w-0 lg:sticky lg:top-6 lg:col-span-5 lg:block xl:col-span-4"
+              : "min-w-0 lg:sticky lg:top-6 lg:col-span-5 xl:col-span-4"
           }
         >
           <Card>
             <CardHeader className="pb-4">
               <CardTitle className="flex items-center gap-2 text-lg">
-                <Search className="h-5 w-5 text-emerald-600" />
+                <Search className="h-5 w-5 shrink-0 text-emerald-600" />
                 Verificación por CURP exacta
               </CardTitle>
               <CardDescription>
@@ -740,30 +740,30 @@ export function BuscadorCurpFicha({
           ref={fichaPanelRef}
           className={
             vistaActiva
-              ? "space-y-4 lg:col-span-7 xl:col-span-8"
-              : "hidden lg:col-span-7 lg:block xl:col-span-8"
+              ? "min-w-0 space-y-4 lg:col-span-7 xl:col-span-8"
+              : "hidden min-w-0 lg:col-span-7 lg:block xl:col-span-8"
           }
         >
           {/* Barra de retorno rápido en móvil (<1024px) */}
           {vistaActiva && (
-            <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white p-2.5 shadow-xs lg:hidden">
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white p-2.5 shadow-xs lg:hidden">
               <Button
                 type="button"
                 variant="outline"
                 onClick={handleVolverAlBuscador}
-                className="min-h-11 flex-1 justify-start border-slate-300 font-semibold text-slate-800 hover:bg-slate-100"
+                className="min-h-11 min-w-0 flex-1 basis-[180px] justify-center border-slate-300 px-3 font-semibold text-slate-800 hover:bg-slate-100 min-[380px]:justify-start"
               >
-                <ArrowLeft className="h-4 w-4 text-emerald-600" />
-                Volver al buscador
+                <ArrowLeft className="h-4 w-4 shrink-0 text-emerald-600" />
+                <span className="truncate">Volver al buscador</span>
               </Button>
               <Button
                 type="button"
                 variant="ghost"
                 onClick={handleLimpiarBusqueda}
-                className="min-h-11 shrink-0 text-slate-600 hover:text-slate-900"
+                className="min-h-11 flex-1 shrink-0 justify-center px-3 text-slate-600 hover:text-slate-900 min-[380px]:flex-none"
               >
-                <RotateCcw className="h-4 w-4" />
-                Limpiar
+                <RotateCcw className="h-4 w-4 shrink-0" />
+                <span>Limpiar</span>
               </Button>
             </div>
           )}
@@ -798,10 +798,10 @@ export function BuscadorCurpFicha({
               }
             >
               {/* Columna principal: Datos biográficos y oficiales */}
-              <Card className={puedeEditarFoto ? "xl:col-span-7" : ""}>
+              <Card className={puedeEditarFoto ? "min-w-0 xl:col-span-7" : "min-w-0"}>
                 <CardHeader className="border-b border-slate-100 pb-4">
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                    <div className="space-y-1">
+                    <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <Badge variant="default" className="gap-1">
                           <UserCheck className="h-3.5 w-3.5" />
@@ -817,10 +817,10 @@ export function BuscadorCurpFicha({
                             : "Pendiente SIRED"}
                         </Badge>
                       </div>
-                      <CardTitle className="pt-1 text-xl text-slate-900">
+                      <CardTitle className="break-words pt-1 text-xl text-slate-900">
                         {nombreCompleto(vista.persona)}
                       </CardTitle>
-                      <CardDescription className="font-mono text-xs text-slate-600">
+                      <CardDescription className="break-all font-mono text-xs text-slate-600">
                         CURP: {vista.persona.curp}
                       </CardDescription>
                     </div>
@@ -873,23 +873,23 @@ export function BuscadorCurpFicha({
                   {!editandoAdmin ? (
                     <>
                     <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                      <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+                      <div className="min-w-0 rounded-lg border border-slate-200 bg-slate-50/70 p-3">
                         <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">
                           CURP
                         </dt>
-                        <dd className="mt-1 font-mono text-sm font-semibold text-slate-900">
+                        <dd className="mt-1 break-all font-mono text-sm font-semibold text-slate-900">
                           {vista.persona.curp}
                         </dd>
                       </div>
 
-                      <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+                      <div className="min-w-0 rounded-lg border border-slate-200 bg-slate-50/70 p-3">
                         <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">
                           Folio SIRED
                         </dt>
                         <dd className="mt-1 flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-900">
                           {vista.persona.folio_sired ? (
                             <>
-                              <span className="font-mono">
+                              <span className="break-all font-mono">
                                 {vista.persona.folio_sired}
                               </span>
                               <Badge variant="success">Asignado</Badge>
@@ -900,38 +900,38 @@ export function BuscadorCurpFicha({
                         </dd>
                       </div>
 
-                      <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+                      <div className="min-w-0 rounded-lg border border-slate-200 bg-slate-50/70 p-3">
                         <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">
                           Nombre(s)
                         </dt>
-                        <dd className="mt-1 text-sm font-semibold text-slate-900">
+                        <dd className="mt-1 break-words text-sm font-semibold text-slate-900">
                           {vista.persona.nombres}
                         </dd>
                       </div>
 
-                      <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+                      <div className="min-w-0 rounded-lg border border-slate-200 bg-slate-50/70 p-3">
                         <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">
                           Apellido paterno
                         </dt>
-                        <dd className="mt-1 text-sm font-semibold text-slate-900">
+                        <dd className="mt-1 break-words text-sm font-semibold text-slate-900">
                           {vista.persona.apellido_paterno}
                         </dd>
                       </div>
 
-                      <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+                      <div className="min-w-0 rounded-lg border border-slate-200 bg-slate-50/70 p-3">
                         <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">
                           Apellido materno
                         </dt>
-                        <dd className="mt-1 text-sm font-semibold text-slate-900">
+                        <dd className="mt-1 break-words text-sm font-semibold text-slate-900">
                           {vista.persona.apellido_materno || "—"}
                         </dd>
                       </div>
 
-                      <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+                      <div className="min-w-0 rounded-lg border border-slate-200 bg-slate-50/70 p-3">
                         <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">
                           Fecha de nacimiento / Género
                         </dt>
-                        <dd className="mt-1 text-sm font-semibold text-slate-900">
+                        <dd className="mt-1 break-words text-sm font-semibold text-slate-900">
                           {formatearFechaSoloLectura(
                             vista.persona.fecha_nacimiento
                           )}{" "}
@@ -941,31 +941,31 @@ export function BuscadorCurpFicha({
                         </dd>
                       </div>
 
-                      <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+                      <div className="min-w-0 rounded-lg border border-slate-200 bg-slate-50/70 p-3">
                         <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">
                           Función en padrón
                         </dt>
-                        <dd className="mt-1 text-sm font-semibold text-slate-900">
+                        <dd className="mt-1 break-words text-sm font-semibold text-slate-900">
                           {ETIQUETAS_ROL_CEDULA[vista.persona.funcion]}
                         </dd>
                       </div>
 
-                      <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+                      <div className="min-w-0 rounded-lg border border-slate-200 bg-slate-50/70 p-3">
                         <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">
                           Liga de origen
                         </dt>
-                        <dd className="mt-1 text-sm font-semibold text-slate-900">
+                        <dd className="mt-1 break-words text-sm font-semibold text-slate-900">
                           {vista.persona.liga_nombre ||
                             vista.persona.liga_origen_texto ||
                             "Sin liga asignada"}
                         </dd>
                       </div>
 
-                      <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 sm:col-span-2">
+                      <div className="min-w-0 rounded-lg border border-slate-200 bg-slate-50/70 p-3 sm:col-span-2">
                         <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">
                           Lugar de residencia / Ciudad
                         </dt>
-                        <dd className="mt-1 text-sm font-semibold text-slate-900">
+                        <dd className="mt-1 break-words text-sm font-semibold text-slate-900">
                           {vista.persona.lugar_residencia || "No especificado"}
                         </dd>
                       </div>
@@ -1185,7 +1185,7 @@ export function BuscadorCurpFicha({
 
               {/* Bloque Fotografía Oficial (solo cuando el contexto autoriza gestionar foto) */}
               {puedeEditarFoto && (
-                <Card className="h-fit xl:col-span-5">
+                <Card className="h-fit min-w-0 xl:col-span-5">
                   <CardHeader className="pb-3">
                     <CardTitle className="flex items-center gap-2 text-base">
                       <Camera className="h-4 w-4 text-emerald-600" />
@@ -1220,7 +1220,7 @@ export function BuscadorCurpFicha({
             );
 
             return (
-            <Card className="border-emerald-200">
+            <Card className="min-w-0 border-emerald-200">
               <CardHeader className="border-b border-slate-100 pb-4">
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge variant="success" className="gap-1">
@@ -1238,7 +1238,7 @@ export function BuscadorCurpFicha({
                 </CardTitle>
                 <CardDescription>
                   La CURP{" "}
-                  <span className="font-mono font-semibold text-slate-800">
+                  <span className="break-all font-mono font-semibold text-slate-800">
                     {vista.curp}
                   </span>{" "}
                   no existe aún en el padrón. Verifica los datos derivados y
@@ -1249,11 +1249,11 @@ export function BuscadorCurpFicha({
               <CardContent className="pt-5">
                 <form onSubmit={handleRegistrarPersona} className="space-y-5">
                   <div className="grid grid-cols-1 gap-3 rounded-lg border border-emerald-200 bg-emerald-50/70 p-3.5 sm:grid-cols-3">
-                    <div>
+                    <div className="min-w-0">
                       <p className="text-xs font-medium text-emerald-800">
                         CURP validada
                       </p>
-                      <p className="mt-0.5 font-mono text-sm font-bold text-emerald-950">
+                      <p className="mt-0.5 break-all font-mono text-sm font-bold text-emerald-950">
                         {vista.curp}
                       </p>
                     </div>
