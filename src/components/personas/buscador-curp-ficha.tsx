@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowLeft,
   Camera,
   CheckCircle2,
@@ -30,12 +31,15 @@ import {
 } from "@/lib/actions/personas";
 import {
   curpSchema,
+  esRolJugadorCedula,
   ETIQUETAS_ROL_CEDULA,
   extraerFechaNacimientoDesdeCurp,
   formatearFechaSoloLectura,
   normalizarCurp,
   ROLES_CEDULA,
+  validarGeneroParaRamaCategoria,
   type GeneroNormalizado,
+  type RamaCategoria,
   type RolCedula,
 } from "@/lib/personas/curp";
 import { Badge } from "@/components/ui/badge";
@@ -79,6 +83,8 @@ export interface BuscadorCurpFichaProps {
   ) => void;
   /** Callback invocado cuando cambia la persona visible en la ficha (null si vuelve al buscador o alta nueva). */
   onVistaChange?: (persona: PersonaFicha | null) => void;
+  /** Rama de la categoría cuando el buscador opera dentro del armado de una cédula, para advertir y bloquear roles de jugador incompatibles al dar de alta. */
+  ramaRestriccion?: RamaCategoria;
 }
 
 type ModoVista =
@@ -114,6 +120,16 @@ const FORM_VACIO: FormPersonaState = {
   lugar_residencia: "",
   folio_sired: "",
 };
+
+const ROLES_JUGADOR_ALTA: RolCedula[] = ["JUGADOR", "CAPITAN", "LIBERO"];
+const ROLES_OFICIALES_ALTA: RolCedula[] = [
+  "COACH",
+  "ASISTENTE",
+  "DELEGADO",
+  "REPRESENTANTE",
+  "MEDICO",
+  "AUX_MEDICO",
+];
 
 function nombreCompleto(persona: PersonaFicha): string {
   return [persona.nombres, persona.apellido_paterno, persona.apellido_materno]
@@ -163,6 +179,7 @@ export function BuscadorCurpFicha({
   renderSeccionInferiorFicha,
   onFotoPersonaActualizada,
   onVistaChange,
+  ramaRestriccion,
 }: BuscadorCurpFichaProps) {
   const esAdmin = rolUsuario === "ADMIN";
   const puedeBuscarNombre = esAdmin && permitirBusquedaNombre;
@@ -274,6 +291,13 @@ export function BuscadorCurpFicha({
             toast.success("Persona encontrada en el padrón oficial A.V.E.CH.");
           }
         } else {
+          const validacionRamaAlta = ramaRestriccion
+            ? validarGeneroParaRamaCategoria(res.data.curp, ramaRestriccion)
+            : null;
+          const incompatibleAlta = Boolean(
+            validacionRamaAlta && !validacionRamaAlta.valido
+          );
+
           setEditandoAdmin(false);
           setVista({
             tipo: "alta",
@@ -288,7 +312,7 @@ export function BuscadorCurpFicha({
             apellido_paterno: "",
             apellido_materno: "",
             fecha_nacimiento: res.data.fecha_nacimiento_sugerida,
-            funcion: "JUGADOR",
+            funcion: incompatibleAlta ? "COACH" : "JUGADOR",
             liga_origen_id: "",
             lugar_residencia: "",
             folio_sired: "",
@@ -298,14 +322,27 @@ export function BuscadorCurpFicha({
           }
           enfocarPanelFicha();
           if (!options?.silentInvalid) {
-            toast.info(
-              "CURP no registrada en padrón. Completa el formulario de Alta Nueva."
-            );
+            if (incompatibleAlta && validacionRamaAlta?.mensajeError) {
+              toast.warning(
+                `${validacionRamaAlta.mensajeError} Solo podrás registrarlo(a) con un rol de Cuerpo Técnico / Oficiales para este equipo.`
+              );
+            } else {
+              toast.info(
+                "CURP no registrada en padrón. Completa el formulario de Alta Nueva."
+              );
+            }
           }
         }
       });
     },
-    [cargarFichaEnEstado, enfocarPanelFicha, onPersonaEncontrada, onVistaChange, syncUrl]
+    [
+      cargarFichaEnEstado,
+      enfocarPanelFicha,
+      onPersonaEncontrada,
+      onVistaChange,
+      ramaRestriccion,
+      syncUrl,
+    ]
   );
 
   useEffect(() => {
@@ -346,6 +383,20 @@ export function BuscadorCurpFicha({
   const handleRegistrarPersona = (event: React.FormEvent) => {
     event.preventDefault();
     if (vista.tipo !== "alta") return;
+
+    if (ramaRestriccion && esRolJugadorCedula(formState.funcion)) {
+      const validacionRama = validarGeneroParaRamaCategoria(
+        formState.curp,
+        ramaRestriccion
+      );
+      if (!validacionRama.valido) {
+        toast.error(
+          validacionRama.mensajeError ??
+            "El género de la CURP no coincide con la rama de esta categoría."
+        );
+        return;
+      }
+    }
 
     startSaving(async () => {
       const res = await registrarPersonaAction({
@@ -1160,7 +1211,15 @@ export function BuscadorCurpFicha({
           )}
 
           {/* VISTA 2: ALTA NUEVA EN PADRÓN (CURP NO ENCONTRADA) */}
-          {vista.tipo === "alta" && (
+          {vista.tipo === "alta" && (() => {
+            const validacionRamaAlta = ramaRestriccion
+              ? validarGeneroParaRamaCategoria(vista.curp, ramaRestriccion)
+              : null;
+            const bloqueadoJugadorPorRama = Boolean(
+              validacionRamaAlta && !validacionRamaAlta.valido
+            );
+
+            return (
             <Card className="border-emerald-200">
               <CardHeader className="border-b border-slate-100 pb-4">
                 <div className="flex flex-wrap items-center gap-2">
@@ -1215,6 +1274,27 @@ export function BuscadorCurpFicha({
                       </p>
                     </div>
                   </div>
+
+                  {bloqueadoJugadorPorRama && (
+                    <div
+                      role="alert"
+                      className="flex items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 p-3.5 text-xs text-red-900"
+                    >
+                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+                      <div className="space-y-1">
+                        <p className="font-semibold">
+                          {validacionRamaAlta?.mensajeError}
+                        </p>
+                        <p className="leading-relaxed text-red-800">
+                          Por el género registrado en su CURP, los roles de
+                          jugador (Jugador, Capitán y Líbero) están bloqueados
+                          para este equipo. Puedes registrarlo(a) únicamente con
+                          un rol de <strong>Cuerpo Técnico / Oficiales</strong>{" "}
+                          si aplica.
+                        </p>
+                      </div>
+                    </div>
+                  )}
 
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div className="space-y-1.5 sm:col-span-2">
@@ -1296,19 +1376,50 @@ export function BuscadorCurpFicha({
                       <select
                         id="alta-funcion"
                         value={formState.funcion}
-                        onChange={(e) =>
+                        onChange={(e) => {
+                          const nuevaFuncion = e.target.value as RolCedula;
+                          if (
+                            bloqueadoJugadorPorRama &&
+                            esRolJugadorCedula(nuevaFuncion)
+                          ) {
+                            toast.error(
+                              validacionRamaAlta?.mensajeError ??
+                                "El género de la CURP no coincide con la rama de esta categoría."
+                            );
+                            return;
+                          }
                           setFormState((prev) => ({
                             ...prev,
-                            funcion: e.target.value as RolCedula,
-                          }))
-                        }
+                            funcion: nuevaFuncion,
+                          }));
+                        }}
                         className={selectClasses()}
                       >
-                        {ROLES_CEDULA.map((rol) => (
-                          <option key={rol} value={rol}>
-                            {ETIQUETAS_ROL_CEDULA[rol]}
-                          </option>
-                        ))}
+                        <optgroup
+                          label={
+                            bloqueadoJugadorPorRama
+                              ? "Jugadores de cancha (no disponible por rama)"
+                              : "Jugadores de cancha"
+                          }
+                          disabled={bloqueadoJugadorPorRama}
+                        >
+                          {ROLES_JUGADOR_ALTA.map((rol) => (
+                            <option
+                              key={rol}
+                              value={rol}
+                              disabled={bloqueadoJugadorPorRama}
+                            >
+                              {ETIQUETAS_ROL_CEDULA[rol]}
+                            </option>
+                          ))}
+                        </optgroup>
+                        <optgroup label="Cuerpo Técnico / Oficiales">
+                          {ROLES_OFICIALES_ALTA.map((rol) => (
+                            <option key={rol} value={rol}>
+                              {ETIQUETAS_ROL_CEDULA[rol]}
+                            </option>
+                          ))}
+                        </optgroup>
                       </select>
                     </div>
 
@@ -1401,7 +1512,11 @@ export function BuscadorCurpFicha({
                     </Button>
                     <Button
                       type="submit"
-                      disabled={isSaving}
+                      disabled={
+                        isSaving ||
+                        (bloqueadoJugadorPorRama &&
+                          esRolJugadorCedula(formState.funcion))
+                      }
                       className="min-h-11 bg-emerald-600 text-white hover:bg-emerald-700"
                     >
                       <CheckCircle2 className="h-4 w-4" />
@@ -1411,7 +1526,8 @@ export function BuscadorCurpFicha({
                 </form>
               </CardContent>
             </Card>
-          )}
+            );
+          })()}
         </div>
       </div>
     </div>

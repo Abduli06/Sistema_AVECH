@@ -5,8 +5,10 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentUserProfile } from "@/lib/supabase/auth";
 import {
+  esRolJugadorCedula,
   extraerGeneroDesdeCurp,
   ROLES_CEDULA,
+  validarGeneroParaRamaCategoria,
   type RolCedula,
 } from "@/lib/personas/curp";
 import type { PersonaFicha } from "@/lib/actions/personas";
@@ -66,11 +68,10 @@ export interface CedulaActionResult<T = undefined> {
   error?: string;
 }
 
-const ROLES_JUGADOR_SET = new Set<RolCedula>(["CAPITAN", "LIBERO", "JUGADOR"]);
 const MAX_JUGADORES_OFICIAL = 14;
 
 function esRolJugador(rol: RolCedula): boolean {
-  return ROLES_JUGADOR_SET.has(rol);
+  return esRolJugadorCedula(rol);
 }
 
 function pickRelation<T>(value: T | T[] | null | undefined): T | null {
@@ -260,6 +261,12 @@ function traducirErrorCedula(error: {
   if (code === "42501") {
     return "No tienes permiso para modificar esta cédula según las políticas de seguridad.";
   }
+  if (msg.includes("no se puede inscribir una jugadora en una categoría varonil")) {
+    return "No se puede inscribir una jugadora en una categoría Varonil.";
+  }
+  if (msg.includes("no se puede inscribir un jugador en una categoría femenil")) {
+    return "No se puede inscribir un jugador en una categoría Femenil.";
+  }
   if (
     msg.includes("edición de cédulas para este torneo ha sido cerrada") ||
     msg.includes("no ha sido aprobado") ||
@@ -268,7 +275,8 @@ function traducirErrorCedula(error: {
     msg.includes("refuerzo") ||
     msg.includes("número de playera") ||
     msg.includes("entrenador activo") ||
-    msg.includes("no te pertenece")
+    msg.includes("no te pertenece") ||
+    msg.includes("género en la curp")
   ) {
     return rawMessage;
   }
@@ -309,6 +317,7 @@ interface EquipoEditableContext {
   };
   categoria: {
     id: string;
+    rama: RamaTorneo;
     cupo_min_jugadores: number;
     cupo_max_jugadores: number;
     max_refuerzos: number;
@@ -334,6 +343,7 @@ async function validarEquipoEditable(
       torneo:torneos ( id, edicion_abierta ),
       categoria:categorias_torneo (
         id,
+        rama,
         cupo_min_jugadores,
         cupo_max_jugadores,
         max_refuerzos,
@@ -366,6 +376,7 @@ async function validarEquipoEditable(
     data.categoria as
       | {
           id: string;
+          rama: RamaTorneo;
           cupo_min_jugadores: number;
           cupo_max_jugadores: number;
           max_refuerzos: number;
@@ -373,6 +384,7 @@ async function validarEquipoEditable(
         }
       | {
           id: string;
+          rama: RamaTorneo;
           cupo_min_jugadores: number;
           cupo_max_jugadores: number;
           max_refuerzos: number;
@@ -424,8 +436,8 @@ interface IntegranteActualMinimo {
   numero_playera: number | null;
   orden_lista: number;
   personas:
-    | { liga_origen_id: string | null }
-    | { liga_origen_id: string | null }[]
+    | { curp: string; liga_origen_id: string | null }
+    | { curp: string; liga_origen_id: string | null }[]
     | null;
 }
 
@@ -466,12 +478,12 @@ export async function agregarIntegranteCedulaAction(
 
   const { ctx } = equipoCheck;
 
-  // Verificar que la persona exista y consultar su liga de origen
+  // Verificar que la persona exista y consultar su CURP y liga de origen
   const { data: personaRow, error: personaError } = await supabase
     .from("personas")
-    .select("id, liga_origen_id")
+    .select("id, curp, liga_origen_id")
     .eq("id", persona_id)
-    .maybeSingle<{ id: string; liga_origen_id: string | null }>();
+    .maybeSingle<{ id: string; curp: string; liga_origen_id: string | null }>();
 
   if (personaError) {
     return { ok: false, error: traducirErrorCedula(personaError) };
@@ -487,7 +499,7 @@ export async function agregarIntegranteCedulaAction(
   const { data: existentesRaw, error: existentesError } = await supabase
     .from("cedula_integrantes")
     .select(
-      "id, persona_id, rol_en_equipo, numero_playera, orden_lista, personas(liga_origen_id)"
+      "id, persona_id, rol_en_equipo, numero_playera, orden_lista, personas(curp, liga_origen_id)"
     )
     .eq("equipo_id", equipo_id);
 
@@ -505,6 +517,19 @@ export async function agregarIntegranteCedulaAction(
   }
 
   if (esRolJugador(rol_en_equipo)) {
+    const validacionRama = validarGeneroParaRamaCategoria(
+      personaRow.curp,
+      ctx.categoria.rama
+    );
+    if (!validacionRama.valido) {
+      return {
+        ok: false,
+        error:
+          validacionRama.mensajeError ??
+          "El género de la CURP no coincide con la rama de esta categoría.",
+      };
+    }
+
     const limiteJugadores = Math.min(
       ctx.categoria.cupo_max_jugadores ?? MAX_JUGADORES_OFICIAL,
       MAX_JUGADORES_OFICIAL
@@ -636,7 +661,7 @@ export async function actualizarIntegranteCedulaAction(
   const { data: existentesRaw, error: existentesError } = await supabase
     .from("cedula_integrantes")
     .select(
-      "id, persona_id, rol_en_equipo, numero_playera, orden_lista, personas(liga_origen_id)"
+      "id, persona_id, rol_en_equipo, numero_playera, orden_lista, personas(curp, liga_origen_id)"
     )
     .eq("equipo_id", equipo_id);
 
@@ -657,6 +682,20 @@ export async function actualizarIntegranteCedulaAction(
   const otros = existentes.filter((item) => item.id !== integrante_id);
 
   if (esRolJugador(rol_en_equipo)) {
+    const personaActualRel = pickRelation(actual.personas);
+    const validacionRama = validarGeneroParaRamaCategoria(
+      personaActualRel?.curp ?? "",
+      ctx.categoria.rama
+    );
+    if (!validacionRama.valido) {
+      return {
+        ok: false,
+        error:
+          validacionRama.mensajeError ??
+          "El género de la CURP no coincide con la rama de esta categoría.",
+      };
+    }
+
     const limiteJugadores = Math.min(
       ctx.categoria.cupo_max_jugadores ?? MAX_JUGADORES_OFICIAL,
       MAX_JUGADORES_OFICIAL
@@ -683,7 +722,6 @@ export async function actualizarIntegranteCedulaAction(
       };
     }
 
-    const personaActualRel = pickRelation(actual.personas);
     const ligaPersona = personaActualRel?.liga_origen_id ?? null;
 
     if (ctx.liga_id && ligaPersona && ligaPersona !== ctx.liga_id) {

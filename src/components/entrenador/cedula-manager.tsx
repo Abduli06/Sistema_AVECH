@@ -34,8 +34,10 @@ import {
 } from "@/lib/actions/cedula";
 import type { LigaSelectOption, PersonaFicha } from "@/lib/actions/personas";
 import {
+  esRolJugadorCedula,
   ETIQUETAS_ROL_CEDULA,
   formatearFechaSoloLectura,
+  validarGeneroParaRamaCategoria,
   type RolCedula,
 } from "@/lib/personas/curp";
 import { BuscadorCurpFicha } from "@/components/personas/buscador-curp-ficha";
@@ -84,7 +86,7 @@ const ORDEN_OFICIALES: Record<RolCedula, number> = {
 };
 
 function esRolJugador(rol: RolCedula): boolean {
-  return rol === "CAPITAN" || rol === "LIBERO" || rol === "JUGADOR";
+  return esRolJugadorCedula(rol);
 }
 
 function nombreCompletoPersona(persona: PersonaFicha): string {
@@ -291,8 +293,15 @@ export function CedulaManager({
     setErrorAgregar(null);
     if (!persona) return;
 
+    const validacionRama = validarGeneroParaRamaCategoria(
+      persona.curp,
+      equipo.categoria.rama
+    );
+    const bloqueadoJugador =
+      !validacionRama.valido || jugadores.length >= cupoMaxEfectivo;
+
     const rolSugerido: RolCedula =
-      esRolJugador(persona.funcion) && jugadores.length >= cupoMaxEfectivo
+      esRolJugador(persona.funcion) && bloqueadoJugador
         ? "COACH"
         : persona.funcion;
     setRolAgregar(rolSugerido);
@@ -300,6 +309,19 @@ export function CedulaManager({
       setDorsalAgregar(obtenerSiguienteDorsalLibre(integrantes));
     } else {
       setDorsalAgregar("");
+    }
+  };
+
+  const handlePersonaEncontradaBuscador = (persona: PersonaFicha) => {
+    if (integrantePorPersonaId.has(persona.id)) return;
+    const validacionRama = validarGeneroParaRamaCategoria(
+      persona.curp,
+      equipo.categoria.rama
+    );
+    if (!validacionRama.valido && validacionRama.mensajeError) {
+      toast.warning(
+        `${validacionRama.mensajeError} Solo puedes asignarlo(a) con un rol de Cuerpo Técnico / Oficiales.`
+      );
     }
   };
 
@@ -344,6 +366,22 @@ export function CedulaManager({
     setErrorAgregar(null);
 
     const esJugador = esRolJugador(rolAgregar);
+
+    if (esJugador) {
+      const validacionRama = validarGeneroParaRamaCategoria(
+        persona.curp,
+        equipo.categoria.rama
+      );
+      if (!validacionRama.valido) {
+        const msg =
+          validacionRama.mensajeError ??
+          "El género de la CURP no coincide con la rama de esta categoría.";
+        setErrorAgregar(msg);
+        toast.error(msg);
+        return;
+      }
+    }
+
     const numeroPlayera = esJugador ? Number.parseInt(dorsalAgregar, 10) : null;
 
     if (
@@ -403,6 +441,22 @@ export function CedulaManager({
     setErrorEditar(null);
 
     const esJugador = esRolJugador(rolEditar);
+
+    if (esJugador) {
+      const validacionRama = validarGeneroParaRamaCategoria(
+        editTarget.persona.curp,
+        equipo.categoria.rama
+      );
+      if (!validacionRama.valido) {
+        const msg =
+          validacionRama.mensajeError ??
+          "El género de la CURP no coincide con la rama de esta categoría.";
+        setErrorEditar(msg);
+        toast.error(msg);
+        return;
+      }
+    }
+
     const numeroPlayera = esJugador ? Number.parseInt(dorsalEditar, 10) : null;
 
     if (
@@ -786,11 +840,13 @@ export function CedulaManager({
               <BuscadorCurpFicha
                 rolUsuario="ENTRENADOR"
                 ligas={ligasActivas}
+                ramaRestriccion={equipo.categoria.rama}
                 permitirBusquedaNombre={false}
                 permitirGestionFoto={
                   edicionAbierta && Boolean(personaEnFichaIntegrante)
                 }
                 syncUrl={false}
+                onPersonaEncontrada={handlePersonaEncontradaBuscador}
                 onVistaChange={handleVistaBuscadorChange}
                 onFotoPersonaActualizada={handleFotoActualizada}
                 renderSeccionInferiorFicha={(persona) => {
@@ -830,10 +886,19 @@ export function CedulaManager({
                   }
 
                   const esJugadorSeleccionado = esRolJugador(rolAgregar);
+                  const validacionRama = validarGeneroParaRamaCategoria(
+                    persona.curp,
+                    equipo.categoria.rama
+                  );
+                  const bloqueadoPorRama = !validacionRama.valido;
+                  const rolBloqueadoPorRama =
+                    esJugadorSeleccionado && bloqueadoPorRama;
                   const esRefuerzo = esRefuerzoPersona(persona);
-                  const bloqueadoPorCupo = esJugadorSeleccionado && cupoLleno;
+                  const bloqueadoPorCupo =
+                    esJugadorSeleccionado && !bloqueadoPorRama && cupoLleno;
                   const bloqueadoPorRefuerzos =
                     esJugadorSeleccionado &&
+                    !bloqueadoPorRama &&
                     esRefuerzo &&
                     refuerzosActuales >= maxRefuerzos;
 
@@ -859,6 +924,29 @@ export function CedulaManager({
                         >
                           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
                           <span>{errorAgregar}</span>
+                        </div>
+                      )}
+
+                      {bloqueadoPorRama && (
+                        <div
+                          role="alert"
+                          className="flex items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-900"
+                        >
+                          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+                          <div className="space-y-0.5">
+                            <p className="font-semibold">
+                              {validacionRama.mensajeError}
+                            </p>
+                            <p className="leading-relaxed text-red-800">
+                              Por el género registrado en su CURP, los roles de
+                              jugador (Jugador, Capitán y Líbero) están
+                              bloqueados en esta categoría{" "}
+                              <strong>{formatRama(equipo.categoria.rama)}</strong>
+                              . Puedes incorporarlo(a) únicamente con un rol de{" "}
+                              <strong>Cuerpo Técnico / Oficiales</strong> si
+                              aplica.
+                            </p>
+                          </div>
                         </div>
                       )}
 
@@ -919,6 +1007,14 @@ export function CedulaManager({
                             value={rolAgregar}
                             onChange={(e) => {
                               const nuevoRol = e.target.value as RolCedula;
+                              if (bloqueadoPorRama && esRolJugador(nuevoRol)) {
+                                const msg =
+                                  validacionRama.mensajeError ??
+                                  "El género de la CURP no coincide con la rama de esta categoría.";
+                                setErrorAgregar(msg);
+                                toast.error(msg);
+                                return;
+                              }
                               setRolAgregar(nuevoRol);
                               setErrorAgregar(null);
                               if (esRolJugador(nuevoRol) && !dorsalAgregar) {
@@ -929,9 +1025,20 @@ export function CedulaManager({
                             }}
                             className="flex min-h-11 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
                           >
-                            <optgroup label="Jugadores de cancha">
+                            <optgroup
+                              label={
+                                bloqueadoPorRama
+                                  ? "Jugadores de cancha (bloqueado por rama)"
+                                  : "Jugadores de cancha"
+                              }
+                              disabled={bloqueadoPorRama}
+                            >
                               {ROLES_JUGADOR.map((rol) => (
-                                <option key={rol} value={rol}>
+                                <option
+                                  key={rol}
+                                  value={rol}
+                                  disabled={bloqueadoPorRama}
+                                >
                                   {ETIQUETAS_ROL_CEDULA[rol]}
                                 </option>
                               ))}
@@ -981,7 +1088,10 @@ export function CedulaManager({
                         <Button
                           type="submit"
                           disabled={
-                            isAdding || bloqueadoPorCupo || bloqueadoPorRefuerzos
+                            isAdding ||
+                            rolBloqueadoPorRama ||
+                            bloqueadoPorCupo ||
+                            bloqueadoPorRefuerzos
                           }
                           className="min-h-11 w-full bg-emerald-600 text-white hover:bg-emerald-700 sm:w-auto sm:px-6"
                         >
@@ -1521,7 +1631,16 @@ export function CedulaManager({
       </section>
 
       {/* MODAL: EDITAR ROL / NÚMERO DE PLAYERA */}
-      {editTarget && edicionAbierta && (
+      {editTarget && edicionAbierta && (() => {
+        const validacionRamaEditar = validarGeneroParaRamaCategoria(
+          editTarget.persona.curp,
+          equipo.categoria.rama
+        );
+        const bloqueadoPorRamaEditar = !validacionRamaEditar.valido;
+        const rolEditarBloqueado =
+          esRolJugador(rolEditar) && bloqueadoPorRamaEditar;
+
+        return (
         <div
           className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 p-0 sm:items-center sm:p-4"
           role="dialog"
@@ -1566,6 +1685,21 @@ export function CedulaManager({
                 </div>
               )}
 
+              {bloqueadoPorRamaEditar && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950"
+                >
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                  <span>
+                    <strong>{validacionRamaEditar.mensajeError}</strong> Solo
+                    puedes mantener roles de Cuerpo Técnico / Oficiales para
+                    esta persona en categoría{" "}
+                    <strong>{formatRama(equipo.categoria.rama)}</strong>.
+                  </span>
+                </div>
+              )}
+
               <div className="space-y-1.5">
                 <Label htmlFor="editar-rol-equipo">Rol en el equipo *</Label>
                 <select
@@ -1573,6 +1707,14 @@ export function CedulaManager({
                   value={rolEditar}
                   onChange={(e) => {
                     const nuevoRol = e.target.value as RolCedula;
+                    if (bloqueadoPorRamaEditar && esRolJugador(nuevoRol)) {
+                      const msg =
+                        validacionRamaEditar.mensajeError ??
+                        "El género de la CURP no coincide con la rama de esta categoría.";
+                      setErrorEditar(msg);
+                      toast.error(msg);
+                      return;
+                    }
                     setRolEditar(nuevoRol);
                     setErrorEditar(null);
                     if (esRolJugador(nuevoRol) && !dorsalEditar) {
@@ -1581,9 +1723,20 @@ export function CedulaManager({
                   }}
                   className="flex min-h-11 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
                 >
-                  <optgroup label="Jugadores de cancha">
+                  <optgroup
+                    label={
+                      bloqueadoPorRamaEditar
+                        ? "Jugadores de cancha (bloqueado por rama)"
+                        : "Jugadores de cancha"
+                    }
+                    disabled={bloqueadoPorRamaEditar}
+                  >
                     {ROLES_JUGADOR.map((rol) => (
-                      <option key={rol} value={rol}>
+                      <option
+                        key={rol}
+                        value={rol}
+                        disabled={bloqueadoPorRamaEditar}
+                      >
                         {ETIQUETAS_ROL_CEDULA[rol]}
                       </option>
                     ))}
@@ -1637,7 +1790,7 @@ export function CedulaManager({
                 </Button>
                 <Button
                   type="submit"
-                  disabled={isUpdating}
+                  disabled={isUpdating || rolEditarBloqueado}
                   className="min-h-11 bg-emerald-600 text-white hover:bg-emerald-700"
                 >
                   {isUpdating ? "Guardando..." : "Guardar cambios"}
@@ -1646,7 +1799,8 @@ export function CedulaManager({
             </form>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* MODAL: CONFIRMAR ELIMINACIÓN DE INTEGRANTE */}
       {deleteTarget && edicionAbierta && (

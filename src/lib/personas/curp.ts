@@ -17,6 +17,17 @@ export const ROLES_CEDULA = [
 
 export type RolCedula = (typeof ROLES_CEDULA)[number];
 export type GeneroNormalizado = "MASCULINO" | "FEMENINO";
+export type RamaCategoria = "VARONIL" | "FEMENIL" | "MIXTO";
+
+export const ROLES_JUGADOR_CEDULA = [
+  "CAPITAN",
+  "LIBERO",
+  "JUGADOR",
+] as const;
+
+export function esRolJugadorCedula(rol: RolCedula): boolean {
+  return rol === "CAPITAN" || rol === "LIBERO" || rol === "JUGADOR";
+}
 
 export const ETIQUETAS_ROL_CEDULA: Record<RolCedula, string> = {
   JUGADOR: "Jugador(a)",
@@ -80,6 +91,59 @@ export function extraerGeneroDesdeCurp(curpCruda: string): GeneroNormalizado | n
   if (sexo === "H") return "MASCULINO";
   if (sexo === "M") return "FEMENINO";
   return null;
+}
+
+export interface ResultadoValidacionRamaGenero {
+  valido: boolean;
+  genero: GeneroNormalizado | null;
+  mensajeError: string | null;
+}
+
+/**
+ * Valida la coherencia entre la rama de la categoría (VARONIL, FEMENIL, MIXTO)
+ * y el género extraído de la posición 11 de la CURP (H = Masculino, M = Femenino).
+ * Aplica únicamente para roles de jugador (JUGADOR, CAPITAN, LIBERO).
+ */
+export function validarGeneroParaRamaCategoria(
+  curpCruda: string,
+  rama: RamaCategoria
+): ResultadoValidacionRamaGenero {
+  const genero = extraerGeneroDesdeCurp(curpCruda);
+
+  if (!genero) {
+    return {
+      valido: false,
+      genero: null,
+      mensajeError:
+        rama === "VARONIL"
+          ? "No se pudo validar el género en la CURP del jugador para la categoría Varonil."
+          : rama === "FEMENIL"
+            ? "No se pudo validar el género en la CURP de la jugadora para la categoría Femenil."
+            : "No se pudo validar el género en la CURP del jugador para esta categoría.",
+    };
+  }
+
+  if (rama === "VARONIL" && genero !== "MASCULINO") {
+    return {
+      valido: false,
+      genero,
+      mensajeError: "No se puede inscribir una jugadora en una categoría Varonil.",
+    };
+  }
+
+  if (rama === "FEMENIL" && genero !== "FEMENINO") {
+    return {
+      valido: false,
+      genero,
+      mensajeError: "No se puede inscribir un jugador en una categoría Femenil.",
+    };
+  }
+
+  return {
+    valido: true,
+    genero,
+    mensajeError: null,
+  };
 }
 
 /**
