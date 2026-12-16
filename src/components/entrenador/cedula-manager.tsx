@@ -13,7 +13,6 @@ import {
   ChevronDown,
   ChevronUp,
   Edit3,
-  FileText,
   Info,
   Lock,
   Shield,
@@ -45,6 +44,8 @@ import {
   FotoPersonaUploader,
   type FotoActualizadaPayload,
 } from "@/components/personas/foto-persona-uploader";
+import { DescargarCedulaPdfButton } from "@/components/pdf/descargar-cedula-pdf-button";
+import { evaluarElegibilidadCedulaPdf } from "@/lib/pdf/cedula-elegibilidad";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -285,6 +286,22 @@ export function CedulaManager({
   );
   const cupoLleno = jugadores.length >= cupoMaxEfectivo;
   const faltanMinimo = Math.max(0, cupoMin - jugadores.length);
+
+  const elegibilidadPdf = useMemo(
+    () =>
+      evaluarElegibilidadCedulaPdf({
+        jugadores: jugadores.map((item) => ({
+          nombreCompleto: nombreCompletoPersona(item.persona),
+          numeroPlayera: item.numero_playera,
+          fotoPath: item.persona.foto_path,
+          folioSired: item.persona.folio_sired,
+        })),
+        cupoMinJugadores: cupoMin,
+        cupoMaxJugadores: cupoMaxEfectivo,
+        requiereSired,
+      }),
+    [jugadores, cupoMin, cupoMaxEfectivo, requiereSired]
+  );
 
   const uniformesTexto = formatUniformes(equipo);
 
@@ -536,16 +553,21 @@ export function CedulaManager({
         </Link>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            disabled
-            title="La exportación oficial en PDF de Cédula y Roster estará disponible en el Sprint 4."
-            className="min-h-11 w-full cursor-not-allowed border-slate-200 bg-slate-100 text-slate-500 sm:w-auto"
-          >
-            <FileText className="h-4 w-4" />
-            PDF disponible próximamente
-          </Button>
+          <DescargarCedulaPdfButton
+            equipoId={equipo.id}
+            equipoNombre={equipo.nombre}
+            label="Descargar Cédula Oficial (PDF)"
+            disabled={!elegibilidadPdf.elegible}
+            disabledReason={
+              elegibilidadPdf.motivosBloqueo[0] ??
+              "Completa los requisitos obligatorios para habilitar la descarga."
+            }
+            className={
+              elegibilidadPdf.elegible
+                ? "w-full bg-sky-700 text-white hover:bg-sky-800 sm:w-auto"
+                : "w-full cursor-not-allowed bg-slate-200 text-slate-600 hover:bg-slate-200 sm:w-auto"
+            }
+          />
         </div>
       </div>
 
@@ -653,10 +675,61 @@ export function CedulaManager({
             <p className="text-xs leading-relaxed text-amber-900">
               El Administrador cerró las modificaciones para{" "}
               <strong>{equipo.torneo.nombre}</strong>. Puedes consultar la
-              integración actual de tu equipo, pero no es posible agregar,
+              integración actual de tu equipo y descargar la Cédula Oficial
+              (PDF) si cumple los requisitos, pero no es posible agregar,
               editar, quitar integrantes ni modificar fotografías hasta que el
               torneo vuelva a abrirse.
             </p>
+          </div>
+        </div>
+      )}
+
+      {/* Checklist de elegibilidad para emisión de Cédula Oficial PDF */}
+      {!elegibilidadPdf.elegible && (
+        <div
+          role="region"
+          aria-label="Requisitos para descargar Cédula Oficial PDF"
+          className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 text-sm text-amber-950"
+        >
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+            <div className="min-w-0 flex-1 space-y-2.5">
+              <div>
+                <p className="font-semibold text-amber-950">
+                  Descarga de Cédula Oficial (PDF) bloqueada hasta cumplir
+                  requisitos de elegibilidad
+                </p>
+                <p className="mt-0.5 text-xs text-amber-900">
+                  Los puestos de Cuerpo Técnico / Oficiales son opcionales y no
+                  bloquean la descarga.
+                </p>
+              </div>
+
+              <ul className="space-y-1.5 text-xs">
+                {elegibilidadPdf.requisitos.map((req) => (
+                  <li
+                    key={req.id}
+                    className={`flex items-start gap-2 rounded-lg border px-3 py-2 ${
+                      req.cumplido
+                        ? "border-emerald-200 bg-emerald-50/80 text-emerald-900"
+                        : "border-amber-300 bg-white text-slate-800"
+                    }`}
+                  >
+                    {req.cumplido ? (
+                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                    ) : (
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                    )}
+                    <div className="min-w-0">
+                      <p className="font-semibold">{req.titulo}</p>
+                      <p className="mt-0.5 leading-relaxed text-slate-600">
+                        {req.detalle}
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
           </div>
         </div>
       )}

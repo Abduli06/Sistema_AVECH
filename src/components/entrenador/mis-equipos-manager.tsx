@@ -37,6 +37,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { DescargarCedulaPdfButton } from "@/components/pdf/descargar-cedula-pdf-button";
 
 export interface TorneoDisponibleParaSolicitud {
   id: string;
@@ -471,15 +472,25 @@ export function MisEquiposManager({
 
                     <div className="border-t border-slate-100 pt-3">
                       {equipo.estado === "APROBADO" ? (
-                        <Link
-                          href={`/entrenador/equipos/${equipo.id}/cedula`}
-                          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-700"
-                        >
-                          <ClipboardList className="h-4 w-4" />
-                          {equipo.torneo?.edicion_abierta === false
-                            ? "Ver Cédula"
-                            : "Armar Cédula"}
-                        </Link>
+                        <div className="flex flex-col gap-2">
+                          <Link
+                            href={`/entrenador/equipos/${equipo.id}/cedula`}
+                            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-700"
+                          >
+                            <ClipboardList className="h-4 w-4" />
+                            {equipo.torneo?.edicion_abierta === false
+                              ? "Ver Cédula"
+                              : "Armar Cédula"}
+                          </Link>
+                          <DescargarCedulaPdfButton
+                            equipoId={equipo.id}
+                            equipoNombre={equipo.nombre}
+                            label="Cédula PDF"
+                            variant="outline"
+                            hrefEditarCedula={`/entrenador/equipos/${equipo.id}/cedula`}
+                            className="w-full border-sky-200 text-sky-800 hover:bg-sky-50 hover:text-sky-900"
+                          />
+                        </div>
                       ) : (
                         <div className="flex min-h-11 items-center justify-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-medium text-slate-500">
                           <Lock className="h-4 w-4 shrink-0" />
@@ -585,15 +596,26 @@ export function MisEquiposManager({
 
                         <td className="px-4 py-3.5 text-right align-top">
                           {equipo.estado === "APROBADO" ? (
-                            <Link
-                              href={`/entrenador/equipos/${equipo.id}/cedula`}
-                              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-emerald-700"
-                            >
-                              <ClipboardList className="h-4 w-4" />
-                              {equipo.torneo?.edicion_abierta === false
-                                ? "Ver Cédula"
-                                : "Armar Cédula"}
-                            </Link>
+                            <div className="flex flex-wrap justify-end gap-2">
+                              <Link
+                                href={`/entrenador/equipos/${equipo.id}/cedula`}
+                                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-emerald-700"
+                              >
+                                <ClipboardList className="h-4 w-4" />
+                                {equipo.torneo?.edicion_abierta === false
+                                  ? "Ver Cédula"
+                                  : "Armar Cédula"}
+                              </Link>
+                              <DescargarCedulaPdfButton
+                                equipoId={equipo.id}
+                                equipoNombre={equipo.nombre}
+                                label="Cédula PDF"
+                                variant="outline"
+                                size="sm"
+                                hrefEditarCedula={`/entrenador/equipos/${equipo.id}/cedula`}
+                                className="border-sky-200 text-sky-800 hover:bg-sky-50 hover:text-sky-900"
+                              />
+                            </div>
                           ) : (
                             <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-500">
                               <Lock className="h-3.5 w-3.5" />

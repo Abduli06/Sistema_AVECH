@@ -33,6 +33,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { DescargarCedulaPdfButton } from "@/components/pdf/descargar-cedula-pdf-button";
 
 export interface TorneoFiltroOption {
   id: string;
@@ -427,6 +428,15 @@ export function AdminEquiposManager({
 
                     {/* Acciones táctiles >= 44px */}
                     <div className="flex flex-col gap-2 border-t border-slate-100 pt-3">
+                      {equipo.estado === "APROBADO" && (
+                        <DescargarCedulaPdfButton
+                          equipoId={equipo.id}
+                          equipoNombre={equipo.nombre}
+                          label="Cédula PDF"
+                          className="w-full bg-sky-700 text-white hover:bg-sky-800"
+                        />
+                      )}
+
                       {equipo.estado !== "APROBADO" && (
                         <Button
                           type="button"
@@ -561,6 +571,16 @@ export function AdminEquiposManager({
 
                         <td className="px-4 py-3.5 text-right align-top">
                           <div className="flex flex-wrap justify-end gap-2">
+                            {equipo.estado === "APROBADO" && (
+                              <DescargarCedulaPdfButton
+                                equipoId={equipo.id}
+                                equipoNombre={equipo.nombre}
+                                label="Cédula PDF"
+                                size="sm"
+                                className="bg-sky-700 text-white hover:bg-sky-800"
+                              />
+                            )}
+
                             {equipo.estado !== "APROBADO" && (
                               <Button
                                 type="button"
