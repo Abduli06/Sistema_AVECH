@@ -193,3 +193,15 @@ export function construirNombreArchivoCedulaPdf(
   const cat = sanitizarSegmentoArchivo(categoriaNombre, "Categoria");
   return `Cedula_${eq}_${cat}.pdf`;
 }
+
+/**
+ * Genera un nombre de archivo limpio y descriptivo: Roster_<Equipo>_<Categoria>.pdf
+ */
+export function construirNombreArchivoRosterPdf(
+  equipoNombre: string,
+  categoriaNombre: string
+): string {
+  const eq = sanitizarSegmentoArchivo(equipoNombre, "Equipo");
+  const cat = sanitizarSegmentoArchivo(categoriaNombre, "Categoria");
+  return `Roster_${eq}_${cat}.pdf`;
+}

@@ -34,6 +34,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { DescargarCedulaPdfButton } from "@/components/pdf/descargar-cedula-pdf-button";
+import { DescargarRosterPdfButton } from "@/components/pdf/descargar-roster-pdf-button";
 
 export interface TorneoFiltroOption {
   id: string;
@@ -429,12 +430,21 @@ export function AdminEquiposManager({
                     {/* Acciones táctiles >= 44px */}
                     <div className="flex flex-col gap-2 border-t border-slate-100 pt-3">
                       {equipo.estado === "APROBADO" && (
-                        <DescargarCedulaPdfButton
-                          equipoId={equipo.id}
-                          equipoNombre={equipo.nombre}
-                          label="Cédula PDF"
-                          className="w-full bg-sky-700 text-white hover:bg-sky-800"
-                        />
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                          <DescargarCedulaPdfButton
+                            equipoId={equipo.id}
+                            equipoNombre={equipo.nombre}
+                            label="Cédula PDF"
+                            className="w-full bg-sky-700 text-white hover:bg-sky-800"
+                          />
+                          <DescargarRosterPdfButton
+                            equipoId={equipo.id}
+                            equipoNombre={equipo.nombre}
+                            label="Roster PDF"
+                            variant="outline"
+                            className="w-full border-slate-300 text-slate-800 hover:bg-slate-100 hover:text-slate-950"
+                          />
+                        </div>
                       )}
 
                       {equipo.estado !== "APROBADO" && (
@@ -572,13 +582,23 @@ export function AdminEquiposManager({
                         <td className="px-4 py-3.5 text-right align-top">
                           <div className="flex flex-wrap justify-end gap-2">
                             {equipo.estado === "APROBADO" && (
-                              <DescargarCedulaPdfButton
-                                equipoId={equipo.id}
-                                equipoNombre={equipo.nombre}
-                                label="Cédula PDF"
-                                size="sm"
-                                className="bg-sky-700 text-white hover:bg-sky-800"
-                              />
+                              <>
+                                <DescargarCedulaPdfButton
+                                  equipoId={equipo.id}
+                                  equipoNombre={equipo.nombre}
+                                  label="Cédula PDF"
+                                  size="sm"
+                                  className="bg-sky-700 text-white hover:bg-sky-800"
+                                />
+                                <DescargarRosterPdfButton
+                                  equipoId={equipo.id}
+                                  equipoNombre={equipo.nombre}
+                                  label="Roster PDF"
+                                  variant="outline"
+                                  size="sm"
+                                  className="border-slate-300 text-slate-800 hover:bg-slate-100 hover:text-slate-950"
+                                />
+                              </>
                             )}
 
                             {equipo.estado !== "APROBADO" && (

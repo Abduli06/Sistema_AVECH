@@ -34,6 +34,8 @@ export async function loadImageForPdf(
     maxSize?: number;
     quality?: number;
     background?: string;
+    /** Opacidad aplicada al rasterizar en canvas (0..1, default 1). Útil para marcas de agua. */
+    opacity?: number;
   }
 ): Promise<LoadedPdfImage> {
   const isRemote = url.startsWith("http://") || url.startsWith("https://");
@@ -78,7 +80,13 @@ export async function loadImageForPdf(
     ctx.fillRect(0, 0, targetWidth, targetHeight);
   }
 
+  const alpha =
+    typeof options.opacity === "number"
+      ? Math.max(0, Math.min(1, options.opacity))
+      : 1;
+  ctx.globalAlpha = alpha;
   ctx.drawImage(img, 0, 0, targetWidth, targetHeight);
+  ctx.globalAlpha = 1;
 
   const mime = options.format === "PNG" ? "image/png" : "image/jpeg";
   const quality = options.format === "JPEG" ? (options.quality ?? 0.88) : undefined;

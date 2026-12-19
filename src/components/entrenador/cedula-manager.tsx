@@ -45,6 +45,7 @@ import {
   type FotoActualizadaPayload,
 } from "@/components/personas/foto-persona-uploader";
 import { DescargarCedulaPdfButton } from "@/components/pdf/descargar-cedula-pdf-button";
+import { DescargarRosterPdfButton } from "@/components/pdf/descargar-roster-pdf-button";
 import { evaluarElegibilidadCedulaPdf } from "@/lib/pdf/cedula-elegibilidad";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -552,7 +553,7 @@ export function CedulaManager({
           Volver a Mis Equipos
         </Link>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
           <DescargarCedulaPdfButton
             equipoId={equipo.id}
             equipoNombre={equipo.nombre}
@@ -565,6 +566,22 @@ export function CedulaManager({
             className={
               elegibilidadPdf.elegible
                 ? "w-full bg-sky-700 text-white hover:bg-sky-800 sm:w-auto"
+                : "w-full cursor-not-allowed bg-slate-200 text-slate-600 hover:bg-slate-200 sm:w-auto"
+            }
+          />
+          <DescargarRosterPdfButton
+            equipoId={equipo.id}
+            equipoNombre={equipo.nombre}
+            label="Descargar Roster Oficial (PDF)"
+            variant={elegibilidadPdf.elegible ? "outline" : "secondary"}
+            disabled={!elegibilidadPdf.elegible}
+            disabledReason={
+              elegibilidadPdf.motivosBloqueo[0] ??
+              "Completa los requisitos obligatorios para habilitar la descarga."
+            }
+            className={
+              elegibilidadPdf.elegible
+                ? "w-full border-slate-300 bg-white text-slate-800 hover:bg-slate-100 hover:text-slate-950 sm:w-auto"
                 : "w-full cursor-not-allowed bg-slate-200 text-slate-600 hover:bg-slate-200 sm:w-auto"
             }
           />
@@ -675,8 +692,8 @@ export function CedulaManager({
             <p className="text-xs leading-relaxed text-amber-900">
               El Administrador cerró las modificaciones para{" "}
               <strong>{equipo.torneo.nombre}</strong>. Puedes consultar la
-              integración actual de tu equipo y descargar la Cédula Oficial
-              (PDF) si cumple los requisitos, pero no es posible agregar,
+              integración actual de tu equipo y descargar la Cédula y el Roster
+              Oficial (PDF) si cumple los requisitos, pero no es posible agregar,
               editar, quitar integrantes ni modificar fotografías hasta que el
               torneo vuelva a abrirse.
             </p>
@@ -696,8 +713,8 @@ export function CedulaManager({
             <div className="min-w-0 flex-1 space-y-2.5">
               <div>
                 <p className="font-semibold text-amber-950">
-                  Descarga de Cédula Oficial (PDF) bloqueada hasta cumplir
-                  requisitos de elegibilidad
+                  Descarga de Cédula y Roster Oficial (PDF) bloqueada hasta
+                  cumplir requisitos de elegibilidad
                 </p>
                 <p className="mt-0.5 text-xs text-amber-900">
                   Los puestos de Cuerpo Técnico / Oficiales son opcionales y no

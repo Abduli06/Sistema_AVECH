@@ -38,6 +38,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { DescargarCedulaPdfButton } from "@/components/pdf/descargar-cedula-pdf-button";
+import { DescargarRosterPdfButton } from "@/components/pdf/descargar-roster-pdf-button";
 
 export interface TorneoDisponibleParaSolicitud {
   id: string;
@@ -482,14 +483,24 @@ export function MisEquiposManager({
                               ? "Ver Cédula"
                               : "Armar Cédula"}
                           </Link>
-                          <DescargarCedulaPdfButton
-                            equipoId={equipo.id}
-                            equipoNombre={equipo.nombre}
-                            label="Cédula PDF"
-                            variant="outline"
-                            hrefEditarCedula={`/entrenador/equipos/${equipo.id}/cedula`}
-                            className="w-full border-sky-200 text-sky-800 hover:bg-sky-50 hover:text-sky-900"
-                          />
+                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                            <DescargarCedulaPdfButton
+                              equipoId={equipo.id}
+                              equipoNombre={equipo.nombre}
+                              label="Cédula PDF"
+                              variant="outline"
+                              hrefEditarCedula={`/entrenador/equipos/${equipo.id}/cedula`}
+                              className="w-full border-sky-200 text-sky-800 hover:bg-sky-50 hover:text-sky-900"
+                            />
+                            <DescargarRosterPdfButton
+                              equipoId={equipo.id}
+                              equipoNombre={equipo.nombre}
+                              label="Roster PDF"
+                              variant="outline"
+                              hrefEditarCedula={`/entrenador/equipos/${equipo.id}/cedula`}
+                              className="w-full border-slate-300 text-slate-800 hover:bg-slate-100 hover:text-slate-950"
+                            />
+                          </div>
                         </div>
                       ) : (
                         <div className="flex min-h-11 items-center justify-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-medium text-slate-500">
@@ -614,6 +625,15 @@ export function MisEquiposManager({
                                 size="sm"
                                 hrefEditarCedula={`/entrenador/equipos/${equipo.id}/cedula`}
                                 className="border-sky-200 text-sky-800 hover:bg-sky-50 hover:text-sky-900"
+                              />
+                              <DescargarRosterPdfButton
+                                equipoId={equipo.id}
+                                equipoNombre={equipo.nombre}
+                                label="Roster PDF"
+                                variant="outline"
+                                size="sm"
+                                hrefEditarCedula={`/entrenador/equipos/${equipo.id}/cedula`}
+                                className="border-slate-300 text-slate-800 hover:bg-slate-100 hover:text-slate-950"
                               />
                             </div>
                           ) : (
